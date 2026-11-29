@@ -1,0 +1,110 @@
+name: Build Bins and Python Wheels
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout panhap
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install JDK and Maven
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Clone and build myrs and PanGAT into workflow/bins
+        run: |
+          set -euo pipefail
+          BINS_DIR="$PWD/src/panhap/workflow/bins"
+          mkdir -p "$BINS_DIR"
+
+          WORKDIR="$(mktemp -d)"
+          trap 'rm -rf "$WORKDIR"' EXIT
+
+          # 1. Build myrs (Rust)
+          git clone --depth 1 https://github.com/sivasubramanics/myrs.git "$WORKDIR/myrs"
+          cargo build --release --manifest-path "$WORKDIR/myrs/Cargo.toml"
+          cp "$WORKDIR/myrs/target/release/myrs" "$BINS_DIR/myrs"
+          chmod +x "$BINS_DIR/myrs"
+
+          # 2. Build PanGAT (Maven -> pang2p-0.0.1.jar)
+          git clone --depth 1 https://github.com/sivasubramanics/PanGAT.git "$WORKDIR/PanGAT"
+          mvn -q -DskipTests -f "$WORKDIR/PanGAT/pom.xml" package
+
+          JAR_PATH="$(
+            find "$WORKDIR/PanGAT/target" -maxdepth 1 -type f -name "*.jar" ! -name "original-*" \
+              | grep -E "shaded|uber|fat|all" \
+              | head -n 1 || true
+          )"
+          if [ -z "$JAR_PATH" ]; then
+            JAR_PATH="$(
+              find "$WORKDIR/PanGAT/target" -maxdepth 1 -type f -name "*.jar" ! -name "original-*" \
+                -printf "%s %p\n" | sort -nr | awk 'NR==1 {print $2}'
+            )"
+          fi
+          test -n "$JAR_PATH"
+          cp "$JAR_PATH" "$BINS_DIR/pang2p-0.0.1.jar"
+
+          # Stage standalone release copies in dist/
+          mkdir -p dist
+          cp "$BINS_DIR/myrs" "dist/myrs-linux-x86_64"
+          cp "$BINS_DIR/pang2p-0.0.1.jar" "dist/pang2p-0.0.1.jar"
+
+      - name: Build Python wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Verify wheel includes myrs and pang2p-0.0.1.jar
+        run: |
+          python -c '
+          import glob, zipfile
+          wheels = glob.glob("dist/*.whl")
+          assert wheels, "No wheel found in dist/"
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = zf.namelist()
+          print("Wheel entries matching workflow/bins:", [n for n in names if "workflow/bins" in n])
+          assert any(n.endswith("panhap/workflow/bins/myrs") for n in names), "Missing myrs in wheel"
+          assert any(n.endswith("panhap/workflow/bins/pang2p-0.0.1.jar") for n in names), "Missing jar in wheel"
+          '
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: panhap-artifacts
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/myrs-linux-x86_64
+            dist/pang2p-0.0.1.jar
+
+      - name: Publish GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/myrs-linux-x86_64
+            dist/pang2p-0.0.1.jar

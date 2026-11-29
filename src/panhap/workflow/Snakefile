@@ -1,0 +1,11 @@
+from snakemake.utils import min_version
+
+min_version("9.0")
+
+include: "rules/01.buildref/00.all.smk"
+include: "rules/02.genotype/00.all.smk"
+
+rule all:
+    input:
+        "00.buildref/.done",
+        "01.genotype/.done",
