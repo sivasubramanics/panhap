@@ -9,9 +9,10 @@ rule Genotype_kmer_coverage:
         k=PAN_K,
         min_count=1,
         skip=SKIP_K,
-    threads: 4
+    threads:
+        workflow.cores
     resources:
-        mem_mb=12 * 1024,
+        mem_gb = config.get("mem_gb",4)
     conda:
         "../../envs/utils.yaml"
     log:
@@ -21,7 +22,7 @@ rule Genotype_kmer_coverage:
     shell:
         """
         mkdir -p $(dirname {output.cov}) $(dirname {log})
-        java -Xmx{resources.mem_mb}M -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
             kmer-coverage \
             --reference {input.ref:q} \
             --sample {wildcards.sample:q} \

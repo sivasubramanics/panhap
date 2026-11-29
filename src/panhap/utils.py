@@ -104,15 +104,19 @@ def validate_genomesfile(genomes: Path) -> dict[str, Path] | None:
     log.info(f"Validated [bold]{len(entries)}[/] genomes from {escape(str(genomes))}")
     return entries
 
-def get_n_chroms(genome_file: Path) -> int:
-    """Return the number of chromosomes from genome FASTA file."""
+def seq_stat(genome_file: Path) -> tuple[int, int]:
+    """Return the number of chromosomes and genome size from a genome FASTA file."""
     n_chroms = 0
+    g_size = 0
     log.info(f"Counting chromosomes in {escape(str(genome_file))}")
     with open(genome_file, "r", encoding="utf-8") as f:
         for line in f:
             if line.startswith(">"):
                 n_chroms += 1
-    return n_chroms
+            else:
+                g_size += len(line.strip())
+        g_size = int((g_size / (1000 * 1000 * 1000)) + 1)  # into gb
+    return (n_chroms, g_size)
 
 
 def _is_valid_seq_file(path: Path) -> bool:

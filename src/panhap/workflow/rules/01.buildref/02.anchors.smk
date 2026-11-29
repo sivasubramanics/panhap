@@ -7,7 +7,7 @@ rule BuildRef_extract_single_copies:
     threads:
         lambda wc: max(4, min(NCHROMS, workflow.cores))
     resources:
-        mem_gb = 16
+        mem_gb = config.get("g_size", 1) * 8
     log:
         "logs/00.buildref/02.panclusters/anchors.{genome}.log",
     benchmark:
