@@ -17,48 +17,51 @@ jobs:
       - name: Checkout panhap
         uses: actions/checkout@v4
 
+      - name: Clone external source repos for build
+        run: |
+          set -euo pipefail
+          mkdir -p .ext-build
+          git clone --depth 1 https://github.com/sivasubramanics/myrs.git .ext-build/myrs
+          git clone --depth 1 https://github.com/sivasubramanics/PanGAT.git .ext-build/PanGAT
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Install JDK and Maven
-        uses: actions/setup-java@v4
+      - name: Install JDK and Maven with dependency cache
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
           cache: maven
+          cache-dependency-path: .ext-build/PanGAT/**/pom.xml
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Clone and build myrs and PanGAT into workflow/bins
+      - name: Build myrs and PanGAT into workflow/bins
         run: |
           set -euo pipefail
           BINS_DIR="$PWD/src/panhap/workflow/bins"
           mkdir -p "$BINS_DIR"
 
-          WORKDIR="$(mktemp -d)"
-          trap 'rm -rf "$WORKDIR"' EXIT
-
           # 1. Build myrs (Rust)
-          git clone --depth 1 https://github.com/sivasubramanics/myrs.git "$WORKDIR/myrs"
-          cargo build --release --manifest-path "$WORKDIR/myrs/Cargo.toml"
-          cp "$WORKDIR/myrs/target/release/myrs" "$BINS_DIR/myrs"
+          cargo build --release --manifest-path .ext-build/myrs/Cargo.toml
+          cp .ext-build/myrs/target/release/myrs "$BINS_DIR/myrs"
           chmod +x "$BINS_DIR/myrs"
 
           # 2. Build PanGAT (Maven -> pang2p-0.0.1.jar)
-          git clone --depth 1 https://github.com/sivasubramanics/PanGAT.git "$WORKDIR/PanGAT"
-          mvn -q -DskipTests -f "$WORKDIR/PanGAT/pom.xml" package
+          mvn -q -DskipTests -f .ext-build/PanGAT/pom.xml package
 
           JAR_PATH="$(
-            find "$WORKDIR/PanGAT/target" -maxdepth 1 -type f -name "*.jar" ! -name "original-*" \
+            find .ext-build/PanGAT/target -maxdepth 1 -type f -name "*.jar" ! -name "original-*" \
               | grep -E "shaded|uber|fat|all" \
               | head -n 1 || true
           )"
           if [ -z "$JAR_PATH" ]; then
             JAR_PATH="$(
-              find "$WORKDIR/PanGAT/target" -maxdepth 1 -type f -name "*.jar" ! -name "original-*" \
+              find .ext-build/PanGAT/target -maxdepth 1 -type f -name "*.jar" ! -name "original-*" \
                 -printf "%s %p\n" | sort -nr | awk 'NR==1 {print $2}'
             )"
           fi
@@ -69,6 +72,10 @@ jobs:
           mkdir -p dist
           cp "$BINS_DIR/myrs" "dist/myrs-linux-x86_64"
           cp "$BINS_DIR/pang2p-0.0.1.jar" "dist/pang2p-0.0.1.jar"
+
+      - name: Clean temporary build directory
+        if: always()
+        run: rm -rf .ext-build
 
       - name: Build Python wheel and sdist
         run: |
