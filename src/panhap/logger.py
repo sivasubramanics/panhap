@@ -5,11 +5,11 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
 import time
-import shutil
 from collections import deque
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -105,6 +105,7 @@ def _fmt_duration(seconds: float) -> str:
         return f"{h}h {m}m {s}s"
     return f"{m}m {s}s" if m else f"{s}s"
 
+
 def detect_conda_frontend() -> str | None:
     """Return 'mamba' if mamba is accessible on PATH, else None (Snakemake default)."""
     if shutil.which("mamba") is not None:
@@ -189,6 +190,8 @@ class SnakemakeRunner:
         conda_prefix: Path | None = None,
         apptainer_prefix: Path | None = None,
         apptainer_args: str | None = None,
+        unlock: bool = False,
+        auto_unlock: bool = True,
     ):
         self.snakefile = Path(snakefile)
         self.workdir = Path(workdir)
@@ -204,9 +207,12 @@ class SnakemakeRunner:
         self.conda_prefix = Path(conda_prefix) if conda_prefix else None
         self.apptainer_prefix = Path(apptainer_prefix) if apptainer_prefix else None
         self.apptainer_args = apptainer_args
+        self.unlock = unlock
+        self.auto_unlock = auto_unlock
 
         self.rules: dict[str, RuleStatus] = {}
         self.jobs: dict[int, str] = {}
+        self.job_tags: dict[int, str] = {}
         self.errors: dict[str, list[str]] = {}
         self.steps_done = 0
         self.steps_total = 0
@@ -215,6 +221,7 @@ class SnakemakeRunner:
         self._lock = threading.Lock()
         self._tail: deque[str] = deque(maxlen=30)
         self._current_rule: str | None = None
+        self._current_jobid: int | None = None
         self._error_rule: str | None = None
         self._stats_state: str | None = None  # None -> "reading" -> "done"
         self._phase: str | None = None
@@ -227,6 +234,35 @@ class SnakemakeRunner:
     def _display_name(self, rule_name: str) -> str:
         return format_rule_label(rule_name, self.rule_labels)
 
+    def _has_lock_files(self) -> bool:
+        locks_dir = self.workdir / ".snakemake" / "locks"
+        if not locks_dir.is_dir():
+            return False
+        try:
+            return any(locks_dir.iterdir())
+        except OSError:
+            return False
+
+    def _run_unlock(self, env: dict[str, str], fh) -> int:
+        unlock_cmd = [
+            sys.executable, "-m", "snakemake",
+            "--snakefile", str(self.snakefile),
+            "--directory", str(self.workdir),
+            "--cores", "1",
+            "--unlock",
+        ]
+        log.warning("Detected Snakemake lock files; running --unlock automatically...")
+        log.debug(f"Unlock command: {escape(shlex.join(unlock_cmd))}")
+        fh.write(f"# {shlex.join(unlock_cmd)}\n")
+        res = subprocess.run(
+            unlock_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, env=env,
+        )
+        if res.stdout:
+            fh.write(res.stdout)
+            fh.flush()
+        return res.returncode
+
     # ---- command ---------------------------------------------------------- #
     def build_cmd(self) -> list[str]:
         cmd = [
@@ -234,6 +270,12 @@ class SnakemakeRunner:
             "--snakefile", str(self.snakefile),
             "--directory", str(self.workdir),
             "--cores", str(self.cores),
+        ]
+        if self.unlock:
+            cmd.append("--unlock")
+            return cmd + self.extra_args
+
+        cmd += [
             "--printshellcmds",
             "--rerun-incomplete",
             "--show-failed-logs",
@@ -262,6 +304,34 @@ class SnakemakeRunner:
             cmd += ["--resources", *[f"{k}={v}" for k, v in self.resources.items()], "--"]
         return cmd + self.extra_args + self.targets
 
+    def _run_subprocess(self, cmd: list[str], env: dict[str, str], fh, use_live: bool) -> int:
+        fh.write(f"# {shlex.join(cmd)}\n")
+        fh.flush()
+        live = (
+            Live(console=console, refresh_per_second=8, get_renderable=self._render)
+            if (use_live and self._interactive) else nullcontext()
+        )
+        with live:
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, bufsize=1, env=env,
+            )
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    fh.write(line)
+                    fh.flush()
+                    self._parse(line.rstrip("\n"))
+                return proc.wait()
+            except KeyboardInterrupt:
+                # Ctrl+C already reached snakemake (same process group); let it clean up.
+                log.warning("Interrupted — waiting for Snakemake to shut down...")
+                try:
+                    proc.wait(timeout=60)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                return 130
+
     # ---- run -------------------------------------------------------------- #
     def run(self) -> int:
         cmd = self.build_cmd()
@@ -274,33 +344,17 @@ class SnakemakeRunner:
         self._phase = None
         self._env_detail = ""
         self._logged_env_phase = False
-        live = (
-            Live(console=console, refresh_per_second=8, get_renderable=self._render)
-            if self._interactive else nullcontext()
-        )
 
         rc = 1
-        with self.log_file.open("w") as fh, live:
-            fh.write(f"# {shlex.join(cmd)}\n")
-            proc = subprocess.Popen(
-                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, bufsize=1, env=env,
-            )
-            try:
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    fh.write(line)
-                    fh.flush()
-                    self._parse(line.rstrip("\n"))
-                rc = proc.wait()
-            except KeyboardInterrupt:
-                # Ctrl+C already reached snakemake (same process group); let it clean up.
-                log.warning("Interrupted — waiting for Snakemake to shut down...")
-                try:
-                    proc.wait(timeout=60)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                rc = 130
+        with self.log_file.open("w") as fh:
+            if not self.unlock and self.auto_unlock and self._has_lock_files():
+                unlock_rc = self._run_unlock(env, fh)
+                if unlock_rc != 0:
+                    log.error("Automatic --unlock failed; run with --unlock manually.")
+                    self._summary(unlock_rc, time.monotonic() - self._start)
+                    return unlock_rc
+
+            rc = self._run_subprocess(cmd, env, fh, use_live=not self.unlock)
 
         self._summary(rc, time.monotonic() - self._start)
         return rc
@@ -364,6 +418,7 @@ class SnakemakeRunner:
             if (m := _RULE_RE.match(line)):
                 self._phase = None
                 self._current_rule = m[1]
+                self._current_jobid = None
                 self._rule(m[1])
                 return
 
@@ -372,23 +427,30 @@ class SnakemakeRunner:
                 if (m := _JOBID_RE.match(line)):
                     jid = int(m[1])
                     self.jobs[jid] = r.name
+                    self._current_jobid = jid
                     r.started += 1
                     r.last_jobid = jid
                     return
                 if (m := _WILDCARDS_RE.match(line)):
-                    r.last_tag = m[1].strip()
+                    tag = m[1].strip()
+                    r.last_tag = tag
+                    if self._current_jobid is not None:
+                        self.job_tags[self._current_jobid] = tag
                     return
                 if not line.strip():
                     self._current_rule = None
+                    self._current_jobid = None
 
             if (m := _FINISHED_RE.search(line)):
-                name = self.jobs.get(int(m[1]))
+                jid = int(m[1])
+                name = self.jobs.get(jid)
                 if name:
                     r = self.rules[name]
                     r.done += 1
                     if not self._interactive and name not in self.hide_rules:
                         label = self._display_name(name)
-                        tag = f" ({r.last_tag})" if r.last_tag else ""
+                        job_tag = self.job_tags.get(jid, r.last_tag)
+                        tag = f" ({job_tag})" if job_tag else ""
                         log.info(f"[green]✔[/] {escape(label)}{escape(tag)}  {r.done} of {max(r.total, r.started)}")
                 return
 
