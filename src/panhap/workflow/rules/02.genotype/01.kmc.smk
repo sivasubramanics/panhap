@@ -44,7 +44,7 @@ rule Genotype_KMC:
         suf=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{K}.kmc_suf",
     params:
         fmt=lambda wc: kmc_fmt_flag(SAMPLES[wc.sample]),
-        k=K,
+        k=PAN_K,
         prefix=lambda wc: f"01.genotype/{wc.label}/01.kmc/{wc.sample}.k{K}",
         tmp_dir=lambda wc: f"01.genotype/{wc.label}/01.kmc/tmp_{wc.sample}",
     threads:
