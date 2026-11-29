@@ -44,9 +44,9 @@ rule BuildRef_panclusters:
     params:
         prefix="00.buildref/02.panclusters/panclusters",
     threads:
-        1
+        workflow.cores
     resources:
-        mem_mb=2048,
+        mem_gb = config.get("mem_gb", 4)
     log:
         "logs/00.buildref/02.panclusters/panclusters.log",
     benchmark:
@@ -54,7 +54,7 @@ rule BuildRef_panclusters:
     shell:
         """
         mkdir -p $(dirname {output.panclusters_fa}) $(dirname {log})
-        java -Xmx{resources.mem_mb}M -jar {PANG2P_JAR:q} pan-clusters \
+        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} pan-clusters \
             --clusters {input.cls_tsv:q} \
             --single-copy-fasta {input.merged_anchors:q} \
             --genome-map {input.genome_map:q} \

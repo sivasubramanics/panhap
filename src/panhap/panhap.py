@@ -9,7 +9,7 @@ from panhap.utils import (
     build_genotype_config,
     validate_genomesfile,
     validate_samplesfile,
-    get_n_chroms
+    seq_stat
 )
 
 app = typer.Typer(context_settings={"help_option_names": ["-h", "--help"]})
@@ -94,13 +94,19 @@ def buildref(
         raise typer.Exit(1)
 
     n_chroms = 0
+    g_size = 0
     genomes_abs = basedir / "genomes.csv"
     with genomes_abs.open("w") as out:
         out.write("id,path\n")
         for gid, path in genome_map.items():
             if n_chroms == 0:
-                n_chroms = get_n_chroms(Path(path))
+                (n_chroms, g_size) = seq_stat(Path(path))
             out.write(f"{gid},{path}\n")
+
+    # if g_size * 8 > mem_gb: throw error that minimum memory required is atleast g_size * 8 GB
+    if g_size * 8 > mem_gb:
+        log.error(f"Insufficient memory allocation. Minimum required memory is {g_size * 8} GB for the given genomes.")
+        raise typer.Exit(1)
 
     configfile = build_buildref_config(
         basedir=basedir,
@@ -109,6 +115,7 @@ def buildref(
         mem_gb=mem_gb,
         params={
             "n_chroms": n_chroms,
+            "g_size": g_size,
             "k": k,
             "min_len": min_len,
             "max_gap": max_gap,

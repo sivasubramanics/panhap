@@ -13,9 +13,10 @@ rule Genotype_cohort:
         k=PAN_K,
         skip=SKIP_K,
         outprefix=lambda wc: f"01.genotype/{wc.label}/03.cohort/cohort",
-    threads: 4
+    threads:
+        workflow.cores
     resources:
-        mem_mb=16 * 1024,
+        mem_gb = config.get("mem_gb",4)
     conda:
         "../../envs/utils.yaml"
     log:
@@ -25,7 +26,7 @@ rule Genotype_cohort:
     shell:
         """
         mkdir -p $(dirname {output.matrix}) $(dirname {log})
-        java -Xmx{resources.mem_mb}M -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
             cohort \
             --rep {input.rep_tsv:q} \
             --fasta {input.rep_fasta:q} \

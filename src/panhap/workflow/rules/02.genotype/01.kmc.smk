@@ -48,9 +48,9 @@ rule Genotype_KMC:
         prefix=lambda wc: f"01.genotype/{wc.label}/01.kmc/{wc.sample}.k{K}",
         tmp_dir=lambda wc: f"01.genotype/{wc.label}/01.kmc/tmp_{wc.sample}",
     threads:
-        lambda wc: workflow.cores
+        workflow.cores
     resources:
-        mem_gb=lambda wildcards, attempt: config.get("mem_gb", 4)
+        mem_gb = config.get("mem_gb",4)
     conda:
         "../../envs/utils.yaml"
     log:
