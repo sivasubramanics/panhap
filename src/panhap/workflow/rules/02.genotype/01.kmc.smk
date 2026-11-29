@@ -40,12 +40,12 @@ rule Genotype_KMC:
         fofn="01.genotype/{label}/01.kmc/{sample}.files.txt",
         reads=lambda wc: SAMPLES[wc.sample],
     output:
-        pre=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{K}.kmc_pre",
-        suf=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{K}.kmc_suf",
+        pre=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_pre",
+        suf=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_suf",
     params:
         fmt=lambda wc: kmc_fmt_flag(SAMPLES[wc.sample]),
         k=PAN_K,
-        prefix=lambda wc: f"01.genotype/{wc.label}/01.kmc/{wc.sample}.k{K}",
+        prefix=lambda wc: f"01.genotype/{wc.label}/01.kmc/{wc.sample}.k{PAN_K}",
         tmp_dir=lambda wc: f"01.genotype/{wc.label}/01.kmc/tmp_{wc.sample}",
     threads:
         workflow.cores
