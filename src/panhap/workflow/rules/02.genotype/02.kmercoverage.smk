@@ -12,7 +12,7 @@ rule Genotype_kmer_coverage:
     threads:
         workflow.cores
     resources:
-        mem_gb = config.get("mem_gb",4)
+        mem_gb = max(4, MEM_GB),
     conda:
         "../../envs/utils.yaml"
     log:

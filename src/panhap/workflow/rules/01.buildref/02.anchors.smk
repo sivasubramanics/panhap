@@ -5,9 +5,9 @@ rule BuildRef_extract_single_copies:
     output:
         anchors = "00.buildref/02.panclusters/{genome}.fa",
     threads:
-        lambda wc: max(4, min(NCHROMS, workflow.cores))
+        max(4, min(NCHROMS, workflow.cores))
     resources:
-        mem_gb = config.get("g_size", 1) * 8
+        mem_gb = max(4, G_SIZE * 8),
     log:
         "logs/00.buildref/02.panclusters/anchors.{genome}.log",
     benchmark:
