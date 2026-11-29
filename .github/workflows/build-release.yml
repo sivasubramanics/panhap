@@ -201,15 +201,16 @@ jobs:
           assert len(wheels) == 1
           
           wheel = wheels[0]
+          assert "py3-none-" in wheel, f"Unexpected Python/ABI tag: {wheel}"
           
-          assert "py3-none-" in wheel
+          if "linux_x86_64" in wheel:
+              print("Platform: Linux x86_64")
           
-          if "linux-x86_64" in wheel:
-              assert "linux_x86_64" in wheel
-          elif "macos-arm64" in wheel:
-              assert "arm64" in wheel
+          elif "macosx_" in wheel and ("arm64" in wheel or "universal2" in wheel):
+              print("Platform: macOS ARM64")
+          
           else:
-              raise AssertionError(f"Unexpected wheel: {wheel}")
+              raise AssertionError(f"Unexpected wheel platform: {wheel}")
           
           with zipfile.ZipFile(wheel) as zf:
               names = zf.namelist()
