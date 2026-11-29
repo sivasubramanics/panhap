@@ -20,7 +20,7 @@ GENOTYPE_CFG = config.get("genotype", {})
 LABEL = config.get("label") or GENOTYPE_CFG.get("label") or "default"
 PAN_K = GENOTYPE_CFG.get("pan_k", 51)
 SKIP_K = GENOTYPE_CFG.get("skip_k", 5)
-MEM_GB = GENOTYPE_CFG.get("mem_gb", 4)
+MEM_GB = config.get("mem_gb", 4)
 K = config.get("buildref", {}).get("k", PAN_K)
 
 SAMPLES = load_samples_map(config.get("samples") or GENOTYPE_CFG.get("samples"))
