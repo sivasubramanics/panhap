@@ -94,17 +94,54 @@ jobs:
           # ----------------------------------------
           # Build myrs
           # ----------------------------------------
-
+  
           echo "Building myrs..."
-
-          cargo build \
-            --release \
-            --manifest-path .ext-build/myrs/Cargo.toml
-
-          cp .ext-build/myrs/target/release/myrs \
-             "$BINS_DIR/myrs"
-
+  
+          if [[ "${{ matrix.platform_tag }}" == "linux-x86_64" ]]; then
+  
+            echo "Installing MUSL toolchain..."
+            sudo apt-get update
+            sudo apt-get install -y musl-tools
+  
+            rustup target add x86_64-unknown-linux-musl
+  
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
+            cargo build \
+              --release \
+              --target x86_64-unknown-linux-musl \
+              --manifest-path .ext-build/myrs/Cargo.toml
+  
+            cp .ext-build/myrs/target/x86_64-unknown-linux-musl/release/myrs \
+               "$BINS_DIR/myrs"
+  
+          else
+  
+            # Native macOS ARM64 build
+            cargo build \
+              --release \
+              --manifest-path .ext-build/myrs/Cargo.toml
+  
+            cp .ext-build/myrs/target/release/myrs \
+               "$BINS_DIR/myrs"
+  
+          fi
+  
           chmod +x "$BINS_DIR/myrs"
+  
+          echo "Verifying myrs binary..."
+  
+          file "$BINS_DIR/myrs"
+  
+          if [[ "${{ matrix.platform_tag }}" == "linux-x86_64" ]]; then
+            if readelf -l "$BINS_DIR/myrs" | grep -q INTERP; then
+              echo "ERROR: myrs is dynamically linked!"
+              exit 1
+            fi
+            echo "Verified: Linux binary has no dynamic interpreter."
+          fi
+  
+          "$BINS_DIR/myrs" --help
+
 
           # ----------------------------------------
           # Build PanGAT / pang2p
