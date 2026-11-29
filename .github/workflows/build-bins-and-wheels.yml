@@ -11,7 +11,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform_tag: linux-x86_64
+          - os: macos-latest
+            platform_tag: macos-arm64
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout panhap
@@ -41,6 +50,7 @@ jobs:
           python-version: "3.11"
 
       - name: Build myrs and PanGAT into workflow/bins
+        shell: bash
         run: |
           set -euo pipefail
           BINS_DIR="$PWD/src/panhap/workflow/bins"
@@ -61,16 +71,20 @@ jobs:
           )"
           if [ -z "$JAR_PATH" ]; then
             JAR_PATH="$(
-              find .ext-build/PanGAT/target -maxdepth 1 -type f -name "*.jar" ! -name "original-*" \
-                -printf "%s %p\n" | sort -nr | awk 'NR==1 {print $2}'
+              python -c '
+              from pathlib import Path
+              jars = [p for p in Path(".ext-build/PanGAT/target").glob("*.jar") if not p.name.startswith("original-")]
+              jars.sort(key=lambda p: p.stat().st_size, reverse=True)
+              print(jars[0] if jars else "")
+              '
             )"
           fi
           test -n "$JAR_PATH"
           cp "$JAR_PATH" "$BINS_DIR/pang2p-0.0.1.jar"
 
-          # Stage standalone release copies in dist/
+          # Stage platform-tagged release copies in dist/
           mkdir -p dist
-          cp "$BINS_DIR/myrs" "dist/myrs-linux-x86_64"
+          cp "$BINS_DIR/myrs" "dist/myrs-${{ matrix.platform_tag }}"
           cp "$BINS_DIR/pang2p-0.0.1.jar" "dist/pang2p-0.0.1.jar"
 
       - name: Clean temporary build directory
@@ -81,6 +95,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip build
           python -m build
+
+      - name: Rename wheel with platform tag to avoid release collisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for whl in dist/*.whl; do
+            base="${whl%.whl}"
+            mv "$whl" "${base}-${{ matrix.platform_tag }}.whl"
+          done
 
       - name: Verify wheel includes myrs and pang2p-0.0.1.jar
         run: |
@@ -98,11 +121,11 @@ jobs:
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: panhap-artifacts
+          name: panhap-artifacts-${{ matrix.platform_tag }}
           path: |
             dist/*.whl
             dist/*.tar.gz
-            dist/myrs-linux-x86_64
+            dist/myrs-${{ matrix.platform_tag }}
             dist/pang2p-0.0.1.jar
 
       - name: Publish GitHub Release on tag push
@@ -113,5 +136,5 @@ jobs:
           files: |
             dist/*.whl
             dist/*.tar.gz
-            dist/myrs-linux-x86_64
+            dist/myrs-${{ matrix.platform_tag }}
             dist/pang2p-0.0.1.jar
