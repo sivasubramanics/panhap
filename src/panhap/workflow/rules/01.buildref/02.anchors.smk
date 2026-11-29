@@ -12,6 +12,8 @@ rule BuildRef_extract_single_copies:
         "logs/00.buildref/02.panclusters/anchors.{genome}.log",
     benchmark:
         "benchmarks/00.buildref/02.panclusters/anchors.{genome}.txt",
+    conda:
+        "../../envs/utils.yaml"
     params:
         k = K,
         min_len = MIN_LEN,

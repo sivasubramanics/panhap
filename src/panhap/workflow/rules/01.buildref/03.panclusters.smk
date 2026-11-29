@@ -47,6 +47,8 @@ rule BuildRef_panclusters:
         workflow.cores
     resources:
         mem_gb = config.get("mem_gb", 4)
+    conda:
+        "../../envs/utils.yaml"
     log:
         "logs/00.buildref/02.panclusters/panclusters.log",
     benchmark:
