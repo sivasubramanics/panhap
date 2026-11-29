@@ -1,8 +1,8 @@
 rule Genotype_kmer_coverage:
     input:
         ref="00.buildref/02.panclusters/panclusters.fasta",
-        kmc_pre=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{K}.kmc_pre",
-        kmc_suf=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{K}.kmc_suf",
+        kmc_pre=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_pre",
+        kmc_suf=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_suf",
     output:
         cov="01.genotype/{label}/02.kmercoverage/{sample}.kmer_coverage.tsv",
     params:
