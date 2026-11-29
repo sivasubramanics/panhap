@@ -71,12 +71,10 @@ jobs:
           )"
           if [ -z "$JAR_PATH" ]; then
             JAR_PATH="$(
-              python -c '
-              from pathlib import Path
-              jars = [p for p in Path(".ext-build/PanGAT/target").glob("*.jar") if not p.name.startswith("original-")]
-              jars.sort(key=lambda p: p.stat().st_size, reverse=True)
-              print(jars[0] if jars else "")
-              '
+              python -c 'from pathlib import Path
+jars = [p for p in Path(".ext-build/PanGAT/target").glob("*.jar") if not p.name.startswith("original-")]
+jars.sort(key=lambda p: p.stat().st_size, reverse=True)
+print(jars[0] if jars else "")'
             )"
           fi
           test -n "$JAR_PATH"
