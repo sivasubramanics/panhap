@@ -1,0 +1,331 @@
+
+name: Build Binaries and Python Wheels
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+    tags:
+      - "v*"
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+
+  # --------------------------------------------------
+  # 1. Build platform-specific binaries and wheels
+  # --------------------------------------------------
+  build:
+    name: Build ${{ matrix.platform_tag }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform_tag: linux-x86_64
+
+          - os: macos-15
+            platform_tag: macos-arm64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+
+      - name: Checkout PanHap
+        uses: actions/checkout@v4
+
+      - name: Clone external source repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p .ext-build
+
+          git clone --depth 1 \
+            https://github.com/sivasubramanics/myrs.git \
+            .ext-build/myrs
+
+          git clone --depth 1 \
+            https://github.com/sivasubramanics/PanGAT.git \
+            .ext-build/PanGAT
+
+          echo "myrs commit:"
+          git -C .ext-build/myrs rev-parse HEAD
+
+          echo "PanGAT commit:"
+          git -C .ext-build/PanGAT rev-parse HEAD
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: .ext-build/PanGAT/pom.xml
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build myrs and PanGAT
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BINS_DIR="$PWD/src/panhap/workflow/bins"
+
+          mkdir -p "$BINS_DIR"
+          rm -f "$BINS_DIR/myrs"
+          rm -f "$BINS_DIR/pang2p-0.0.1.jar"
+
+          # ----------------------------------------
+          # Build myrs
+          # ----------------------------------------
+
+          echo "Building myrs..."
+
+          cargo build \
+            --release \
+            --manifest-path .ext-build/myrs/Cargo.toml
+
+          cp .ext-build/myrs/target/release/myrs \
+             "$BINS_DIR/myrs"
+
+          chmod +x "$BINS_DIR/myrs"
+
+          # ----------------------------------------
+          # Build PanGAT / pang2p
+          # ----------------------------------------
+
+          echo "Building PanGAT..."
+
+          mvn -B -ntp -DskipTests \
+            -f .ext-build/PanGAT/pom.xml \
+            clean package
+
+          # Select the largest non-original JAR.
+          # This assumes the Maven project produces
+          # a shaded/fat JAR as its largest artifact.
+
+          JAR_PATH=$(
+            python -c '
+          from pathlib import Path
+
+          jars = [
+              p for p in Path(".ext-build/PanGAT/target").glob("*.jar")
+              if not p.name.startswith("original-")
+          ]
+
+          jars.sort(key=lambda p: p.stat().st_size, reverse=True)
+
+          print(jars[0] if jars else "")
+          '
+          )
+
+          if [ -z "$JAR_PATH" ]; then
+              echo "ERROR: No JAR found!"
+              exit 1
+          fi
+
+          echo "Selected JAR: $JAR_PATH"
+
+          cp "$JAR_PATH" \
+             "$BINS_DIR/pang2p-0.0.1.jar"
+
+          # ----------------------------------------
+          # Verify binaries
+          # ----------------------------------------
+
+          test -x "$BINS_DIR/myrs"
+          test -s "$BINS_DIR/pang2p-0.0.1.jar"
+
+          "$BINS_DIR/myrs" --help
+
+          file "$BINS_DIR/myrs"
+
+          file "$BINS_DIR/pang2p-0.0.1.jar"
+
+          java -jar "$BINS_DIR/pang2p-0.0.1.jar" --help
+
+          # ----------------------------------------
+          # Stage standalone binaries
+          # ----------------------------------------
+
+          mkdir -p dist
+
+          cp "$BINS_DIR/myrs" \
+             "dist/myrs-${{ matrix.platform_tag }}"
+
+          cp "$BINS_DIR/pang2p-0.0.1.jar" \
+             dist/pang2p-0.0.1.jar
+
+      - name: Clean temporary build directory
+        if: always()
+        run: rm -rf .ext-build
+
+      # --------------------------------------------
+      # Build platform-specific Python wheel
+      # --------------------------------------------
+
+      - name: Install Python build dependencies
+        run: |
+          python -m pip install --upgrade pip build wheel setuptools
+
+      - name: Build Python wheel
+        run: |
+          python -m build --wheel
+
+      - name: Verify wheel contents and platform tag
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python - <<'PY'
+          import glob
+          import zipfile
+          
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1
+          
+          wheel = wheels[0]
+          
+          assert "py3-none-" in wheel
+          
+          if "linux-x86_64" in wheel:
+              assert "linux_x86_64" in wheel
+          elif "macos-arm64" in wheel:
+              assert "arm64" in wheel
+          else:
+              raise AssertionError(f"Unexpected wheel: {wheel}")
+          
+          with zipfile.ZipFile(wheel) as zf:
+              names = zf.namelist()
+          
+              assert any(n.endswith("/workflow/bins/myrs") for n in names)
+              assert any(
+                  n.endswith("/workflow/bins/pang2p-0.0.1.jar")
+                  for n in names
+              )
+          
+              wheel_metadata = next(
+                  n for n in names if n.endswith(".dist-info/WHEEL")
+              )
+          
+              metadata = zf.read(wheel_metadata).decode()
+          
+              assert "Root-Is-Purelib: false" in metadata
+          
+          print(f"Verified: {wheel}")
+          PY
+
+      - name: Rename standalone binary for release
+        shell: bash
+        run: |
+          mv dist/myrs-${{ matrix.platform_tag }} \
+             dist/myrs-${{ matrix.platform_tag }}-${GITHUB_SHA:0:7}
+
+      - name: Upload platform artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: panhap-${{ matrix.platform_tag }}
+          path: |
+            dist/*.whl
+            dist/myrs-${{ matrix.platform_tag }}-*
+            dist/pang2p-0.0.1.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  # --------------------------------------------------
+  # 2. Build source distribution once
+  # --------------------------------------------------
+  sdist:
+    name: Build Python Source Distribution
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout PanHap
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build source distribution
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --sdist
+
+      - name: Upload source distribution
+        uses: actions/upload-artifact@v7
+        with:
+          name: panhap-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  # --------------------------------------------------
+  # 3. Publish GitHub Release
+  # --------------------------------------------------
+  release:
+    name: Publish GitHub Release
+
+    needs:
+      - build
+      - sdist
+
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+
+      - name: Download platform artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: panhap-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Release assets:"
+          find release-assets -type f -maxdepth 2 -print
+
+          test -n "$(find release-assets -name '*.whl' -print -quit)"
+          test -n "$(find release-assets -name '*.tar.gz' -print -quit)"
+
+          test -f release-assets/pang2p-0.0.1.jar
+
+          test -n "$(find release-assets -name 'myrs-linux-x86_64-*' -print -quit)"
+          test -n "$(find release-assets -name 'myrs-macos-arm64-*' -print -quit)"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*.whl
+            release-assets/*.tar.gz
+            release-assets/myrs-*
+            release-assets/pang2p-0.0.1.jar
