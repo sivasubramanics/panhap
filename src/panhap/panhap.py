@@ -136,6 +136,7 @@ def buildref(
         log_file=logs_dir / f"snakemake_{stamp}.log",
         extra_args=["--forcerun", "BuildRef_complete"] if force else [],
         deployment_methods=["conda"],
+        auto_unlock=True,
     )
     raise typer.Exit(runner.run())
 
@@ -222,5 +223,6 @@ def genotype(
         log_file=logs_dir / f"snakemake_{stamp}.log",
         extra_args=["--forcerun", "Genotype_complete"] if force else [],
         deployment_methods=["conda"],
+        auto_unlock=True,
     )
     raise typer.Exit(runner.run())
