@@ -1,8 +1,9 @@
 channels:
   - conda-forge
   - bioconda
-  - defaults
 dependencies:
-  - samtools
-  - mmseqs2
-  - kmc
+  - samtools=1.25
+  - mmseqs2=18.8cc5c
+  - kmc=3.2.4
+  - openjdk>=21
+  - r-base>=4.3

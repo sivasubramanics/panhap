@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import shutil
 from collections import deque
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -103,6 +104,12 @@ def _fmt_duration(seconds: float) -> str:
     if h:
         return f"{h}h {m}m {s}s"
     return f"{m}m {s}s" if m else f"{s}s"
+
+def detect_conda_frontend() -> str | None:
+    """Return 'mamba' if mamba is accessible on PATH, else None (Snakemake default)."""
+    if shutil.which("mamba") is not None:
+        return "mamba"
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -233,6 +240,16 @@ class SnakemakeRunner:
         ]
         if self.deployment_methods:
             cmd += ["--software-deployment-method", *self.deployment_methods]
+
+        uses_conda = ("conda" in self.deployment_methods) or (self.conda_prefix is not None)
+        has_explicit_frontend = any(
+            arg == "--conda-frontend" or arg.startswith("--conda-frontend=")
+            for arg in self.extra_args
+        )
+        frontend = detect_conda_frontend() if (uses_conda and not has_explicit_frontend) else None
+        if frontend:
+            cmd += ["--conda-frontend", frontend]
+
         if self.conda_prefix:
             cmd += ["--conda-prefix", str(self.conda_prefix)]
         if self.apptainer_prefix:
