@@ -40,7 +40,7 @@ rule Genotype_complete:
             label=LABEL,
         ),
         expand(
-            "01.genotype/{label}/03.cohort/genotype.GT.gapit.RData",
+            "01.genotype/{label}/03.cohort/genotype.GT.GAPIT.RData",
             label=LABEL,
         ),
         expand(
