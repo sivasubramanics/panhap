@@ -3,7 +3,7 @@ rule Genotype_export_matrix:
         panmatrix="01.genotype/{label}/03.cohort/cohort.pan_matrix.tsv.gz",
     output:
         matrix="01.genotype/{label}/03.cohort/genotype.GT.tsv",
-        gapit="01.genotype/{label}/03.cohort/genotype.GT.gapit.RData",
+        gapit="01.genotype/{label}/03.cohort/genotype.GT.GAPIT.RData",
         map="01.genotype/{label}/03.cohort/genotype.map.tsv",
     params:
         outprefix=lambda wc: f"01.genotype/{wc.label}/03.cohort/genotype",
