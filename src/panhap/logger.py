@@ -249,18 +249,31 @@ class SnakemakeRunner:
             "--snakefile", str(self.snakefile),
             "--directory", str(self.workdir),
             "--cores", "1",
-            "--unlock",
         ]
-        log.warning("Detected Snakemake lock files; running --unlock automatically...")
+
+        if self.configfile:
+            unlock_cmd += ["--configfile", str(self.configfile)]
+
+        unlock_cmd.append("--unlock")
+
+        log.warning("Detected Snakemake lock files; attempting automatic unlock...")
         log.debug(f"Unlock command: {escape(shlex.join(unlock_cmd))}")
+
         fh.write(f"# {shlex.join(unlock_cmd)}\n")
+
         res = subprocess.run(
-            unlock_cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, env=env,
+            unlock_cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
         )
+
         if res.stdout:
             fh.write(res.stdout)
             fh.flush()
+            self._tail.extend(res.stdout.splitlines())
+
         return res.returncode
 
     # ---- command ---------------------------------------------------------- #
