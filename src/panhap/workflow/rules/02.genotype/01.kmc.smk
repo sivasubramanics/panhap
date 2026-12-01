@@ -143,12 +143,14 @@ rule Genotype_KMC:
         k=PAN_K,
         prefix=lambda wc: f"01.genotype/{wc.label}/01.kmc/{wc.sample}.k{PAN_K}",
         tmp_dir=lambda wc: f"01.genotype/{wc.label}/01.kmc/tmp_{wc.sample}",
+        xmx_gb = XMX_GB,
     wildcard_constraints:
         sample="|".join(SEQ_SAMPLES) if SEQ_SAMPLES else "^$",
     threads:
-        workflow.cores
+        THREADS
     resources:
-        mem_gb=max(4, MEM_GB),
+        memory = MEM_GB,
+        mem_mb = MEM_MB,
     conda:
         "../../envs/utils.yaml"
     log:
@@ -161,7 +163,7 @@ rule Genotype_KMC:
         kmc \
             -k{params.k} \
             -t{threads} \
-            -m{resources.mem_gb} \
+            -m{params.xmx_gb} \
             -p9 \
             -ci0 \
             -cs10000000 \

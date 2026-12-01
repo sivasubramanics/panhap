@@ -4,7 +4,6 @@ from pathlib import Path
 BUILDREF_CFG = config.get("buildref", {})
 NCHROMS = BUILDREF_CFG.get("n_chroms", 1)
 G_SIZE = BUILDREF_CFG.get("g_size", 1)
-MEM_GB = int(config.get("mem_gb", 4))
 K = BUILDREF_CFG.get("k", 31)
 MIN_LEN = BUILDREF_CFG.get("min_len", 100)
 MAX_GAP = BUILDREF_CFG.get("max_gap", 50)
@@ -16,6 +15,10 @@ COV_MODE = BUILDREF_CFG.get("cov_mode", 1)
 PANG2P_JAR = Path(workflow.basedir) / "bins" / "pang2p-0.0.1.jar"
 MYRS_BIN = Path(workflow.basedir) / "bins" / "myrs"
 
+THREADS = int(config.get("threads", 4))
+MEM_GB = int(config.get("mem_gb", 4))
+MEM_MB = int(config.get("mem_mb", MEM_GB * 1024))
+XMX_GB = max(1, MEM_GB - 1) if MEM_GB > 1 else 1
 
 def load_genomes_map(csv_path: str | Path) -> dict[str, str]:
     genome_to_fasta: dict[str, str] = {}
@@ -38,6 +41,13 @@ include: "01.prepare.smk"
 include: "02.anchors.smk"
 include: "03.panclusters.smk"
 
+localrules:
+    BuildRef_complete,
+    BuildRef_symlink_genome,
+    BuildRef_faidx_genome,
+    BuildRef_genome_map,
+    BuildRef_rename_chroms,
+    BuildRef_concat_single_copies,
 
 rule BuildRef_complete:
     input:
