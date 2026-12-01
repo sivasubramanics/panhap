@@ -1,6 +1,0 @@
-snakemake>=9
-snakemake-executor-plugin-slurm
-pandas
-pyyaml
-typer>=0.12
-rich>=13
