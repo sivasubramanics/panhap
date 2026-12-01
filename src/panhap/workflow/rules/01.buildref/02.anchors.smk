@@ -48,6 +48,7 @@ rule BuildRef_concat_single_copies:
         "logs/00.buildref/02.panclusters/concat_anchors.log",
     benchmark:
         "benchmarks/00.buildref/02.panclusters/concat_anchors.txt",
+    localrule: True
     shell:
         """
         mkdir -p $(dirname {output.merged}) $(dirname {log})

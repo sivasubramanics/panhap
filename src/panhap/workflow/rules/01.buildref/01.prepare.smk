@@ -61,6 +61,7 @@ rule BuildRed_symlink_genome:
         "logs/00.buildref/01.prepare/symlink.{genome}.log",
     benchmark:
         "benchmarks/00.buildref/01.prepare/symlink.{genome}.txt"
+    localrule: True
     shell:
         """
         mkdir -p $(dirname {output.fa}) $(dirname {log})
@@ -80,6 +81,7 @@ rule BuildRef_faidx_genome:
         "logs/00.buildref/01.prepare/faidx.{genome}.log",
     benchmark:
         "benchmarks/00.buildref/01.prepare/faidx.{genome}.txt",
+    localrule: True,
     shell:
         """
         mkdir -p $(dirname {log})
@@ -98,6 +100,7 @@ rule BuildRef_genome_map:
         "logs/00.buildref/01.prepare/genome_map.log",
     benchmark:
         "benchmarks/00.buildref/01.prepare/genome_map.txt",
+    localrule: True,
     run:
         Path(log[0]).parent.mkdir(parents=True, exist_ok=True)
         fai_by_genome = {
@@ -138,7 +141,10 @@ rule BuildRef_genome_map:
             writer = csv.writer(fh, delimiter=",", lineterminator="\n")
             writer.writerows(map_rows)
 
-        with Path(log[0]).open("w", encoding="utf-8") as lfh:
+        log_path = Path(str(log))
+        log_path.parent.mkdir(parents=True,exist_ok=True)
+
+        with log_path.open("w",encoding="utf-8") as lfh:
             lfh.write(
                 f"Validated {len(GENOME_IDS)} genomes with {expected_count} chromosomes each.\n"
                 f"Wrote {len(output.maps)} per-genome map files and {output.genomes_map}.\n"
@@ -157,6 +163,7 @@ rule BuildRef_rename_chroms:
         "logs/00.buildref/01.prepare/rename.{genome}.log",
     benchmark:
         "benchmarks/00.buildref/01.prepare/rename.{genome}.txt",
+    localrule: True,
     shell:
         """
         mkdir -p $(dirname {output.renamed_fa}) $(dirname {log})
