@@ -16,6 +16,9 @@ FASTQ_SUFFIXES = {".fq", ".fastq"}
 FASTA_SUFFIXES = {".fa", ".fasta", ".fna", ".fas"}
 ALLOWED_SEQ_SUFFIXES = FASTQ_SUFFIXES | FASTA_SUFFIXES
 KMC_SUFFIXES = {".kmc_pre", ".kmc_suf"}
+REQUIRED_CLI_TOOLS = ["mmseqs", "kmc", "java", "samtools", "Rscript"]
+REQUIRED_R_PACKAGES = []
+
 
 def check_slurm_available(logger, timeout: float = 5.0) -> bool:
     """Verify Slurm CLI tools, daemon reachability, and Snakemake Slurm plugin."""
@@ -53,6 +56,38 @@ def check_slurm_available(logger, timeout: float = 5.0) -> bool:
 
     logger.info("Slurm environment verified (--slurm).")
     return True
+
+def check_dependencies(logger, check_r_packages: bool = True) -> bool:
+    """Verify required CLI tools in PATH (and R packages if Rscript is present)."""
+    missing_cli = [tool for tool in REQUIRED_CLI_TOOLS if shutil.which(tool) is None]
+
+    missing_r: list[str] = []
+    if check_r_packages and shutil.which("Rscript") is not None:
+        pkgs_expr = ", ".join(f'"{pkg}"' for pkg in REQUIRED_R_PACKAGES)
+        r_code = (
+            f"pkgs <- c({pkgs_expr}); "
+            "missing <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]; "
+            "if (length(missing) > 0) { cat(paste(missing, collapse = ',')); quit(status = 1) }"
+        )
+        proc = subprocess.run(
+            ["Rscript", "-e", r_code],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            out = proc.stdout.strip()
+            missing_r = [p.strip() for p in out.split(",") if p.strip()] if out else REQUIRED_R_PACKAGES
+
+    if not missing_cli and not missing_r:
+        logger.info("All required dependencies found in PATH (--noconda).")
+        return True
+
+    if missing_cli:
+        logger.error(f"Missing CLI tools in PATH: {', '.join(missing_cli)}")
+    if missing_r:
+        logger.error(f"Missing R packages: {', '.join(missing_r)}")
+    return False
 
 def validate_genomesfile(genomes: Path) -> dict[str, Path] | None:
     """Validate an id,path genomes CSV.
