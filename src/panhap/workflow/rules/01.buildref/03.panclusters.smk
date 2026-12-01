@@ -12,7 +12,10 @@ rule BuildRef_cluster_single_copies:
         min_cov=MIN_COV,
         cov_mode=COV_MODE,
     threads:
-        lambda wc: workflow.cores
+        THREADS
+    resources:
+        memory = MEM_GB,
+        mem_mb = MEM_MB,
     conda:
         "../../envs/utils.yaml",
     log:
@@ -43,10 +46,12 @@ rule BuildRef_panclusters:
         panclusters_fa="00.buildref/02.panclusters/panclusters.fasta",
     params:
         prefix="00.buildref/02.panclusters/panclusters",
+        xmx_gb = XMX_GB,
     threads:
-        workflow.cores
+        THREADS
     resources:
-        mem_gb = max(4, MEM_GB),
+        memory = MEM_GB,
+        mem_mb = MEM_MB,
     conda:
         "../../envs/utils.yaml"
     log:
@@ -56,7 +61,7 @@ rule BuildRef_panclusters:
     shell:
         """
         mkdir -p $(dirname {output.panclusters_fa}) $(dirname {log})
-        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} pan-clusters \
+        java -Xmx{params.xmx_gb}G -jar {PANG2P_JAR:q} pan-clusters \
             --clusters {input.cls_tsv:q} \
             --single-copy-fasta {input.merged_anchors:q} \
             --genome-map {input.genome_map:q} \

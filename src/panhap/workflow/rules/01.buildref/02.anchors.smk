@@ -1,3 +1,4 @@
+from socketserver import ThreadingUnixDatagramServer
 
 rule BuildRef_extract_single_copies:
     input:
@@ -5,9 +6,10 @@ rule BuildRef_extract_single_copies:
     output:
         anchors = "00.buildref/02.panclusters/{genome}.fa",
     threads:
-        max(4, min(NCHROMS, workflow.cores))
+        THREADS
     resources:
-        mem_gb = max(4, G_SIZE * 8),
+        mem_mb = MEM_MB,
+        memory = MEM_GB,
     log:
         "logs/00.buildref/02.panclusters/anchors.{genome}.log",
     benchmark:
@@ -19,10 +21,11 @@ rule BuildRef_extract_single_copies:
         min_len = MIN_LEN,
         max_gap = MAX_GAP,
         strict_flag = "--strict" if STRICT else "",
+        xmx_gb = XMX_GB,
     shell:
         """
         mkdir -p $(dirname {output.anchors}) $(dirname {log})
-        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
+        java -Xmx{params.xmx_gb}G -jar {PANG2P_JAR:q} \
             anchors \
             --input {input.renamed_fa:q} \
             --output {output.anchors:q} \

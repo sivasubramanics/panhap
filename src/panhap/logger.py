@@ -192,6 +192,10 @@ class SnakemakeRunner:
         apptainer_args: str | None = None,
         unlock: bool = False,
         auto_unlock: bool = True,
+        slurm: bool = False,
+        slurm_jobs: int = 100,
+        slurm_time: int = 120,
+        slurm_account: str | None = None,
     ):
         self.snakefile = Path(snakefile)
         self.workdir = Path(workdir)
@@ -209,6 +213,10 @@ class SnakemakeRunner:
         self.apptainer_args = apptainer_args
         self.unlock = unlock
         self.auto_unlock = auto_unlock
+        self.slurm = slurm
+        self.slurm_jobs = slurm_jobs
+        self.slurm_time = slurm_time
+        self.slurm_account = slurm_account
 
         self.rules: dict[str, RuleStatus] = {}
         self.jobs: dict[int, str] = {}
@@ -243,6 +251,60 @@ class SnakemakeRunner:
         except OSError:
             return False
 
+    def _resolve_slurm_account(self) -> str | None:
+        if self.slurm_account:
+            return self.slurm_account
+
+        env_acct = (os.environ.get("SLURM_ACCOUNT") or "").strip()
+        if env_acct:
+            return env_acct
+
+        user = (os.environ.get("USER") or "").strip()
+        if user and shutil.which("sacctmgr") is not None:
+            try:
+                proc = subprocess.run(
+                    ["sacctmgr", "-n", "-P", "show", "user", user, "format=DefaultAccount"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5.0,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                proc = None
+
+            if proc and proc.returncode == 0 and proc.stdout:
+                for line in proc.stdout.splitlines():
+                    acct = line.strip().split("|")[0].strip()
+                    if acct:
+                        return acct
+
+        if shutil.which("myproject") is not None:
+            try:
+                proc = subprocess.run(
+                    ["myproject"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5.0,
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                proc = None
+
+            if proc and proc.returncode == 0 and proc.stdout:
+                headers: list[str] = []
+                for raw_line in proc.stdout.splitlines():
+                    line = raw_line.strip()
+                    if not line.startswith("|"):
+                        continue
+                    cells = [c.strip() for c in line.strip("|").split("|")]
+                    if not headers and "Account" in cells and "Default" in cells:
+                        headers = cells
+                        continue
+                    if headers and len(cells) == len(headers):
+                        row = dict(zip(headers, cells))
+                        if row.get("Default", "").upper() == "Y" and row.get("Account"):
+                            return row["Account"].strip()
+
+        return None
+
     def _run_unlock(self, env: dict[str, str], fh) -> int:
         unlock_cmd = [
             sys.executable, "-m", "snakemake",
@@ -276,14 +338,49 @@ class SnakemakeRunner:
 
         return res.returncode
 
+    def _sbatch_env(self, env: dict[str, str]) -> dict[str, str]:
+        """Bypass site sbatch wrappers that break argument quoting (e.g. TAMU Grace)."""
+        real = Path(os.environ.get("PANG2P_SBATCH", "/usr/bin/sbatch"))
+        current = shutil.which("sbatch", path=env.get("PATH"))
+        if not real.exists() or current is None or Path(current).resolve() == real.resolve():
+            return env
+        shim_dir = self.workdir / ".pang2p" / "bin"
+        shim_dir.mkdir(parents=True, exist_ok=True)
+        link = shim_dir / "sbatch"
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(real)
+        log.debug(f"Using {real} instead of wrapper {current} for Slurm submission")
+        return {**env, "PATH": f"{shim_dir}{os.pathsep}{env.get('PATH', '')}"}
+
     # ---- command ---------------------------------------------------------- #
     def build_cmd(self) -> list[str]:
         cmd = [
             sys.executable, "-m", "snakemake",
             "--snakefile", str(self.snakefile),
             "--directory", str(self.workdir),
-            "--cores", str(self.cores),
         ]
+
+        if self.slurm:
+            mem_gb = int(self.resources.get("mem_gb", 16))
+            mem_mb = max(1024, mem_gb * 1024)
+            default_res = [
+                f"mem_mb={mem_mb}",
+                f"runtime={self.slurm_time}",
+                "nodes=1",
+                "tasks=1",
+            ]
+            acct = self._resolve_slurm_account()
+            if acct:
+                default_res.append(f"slurm_account={acct}")
+            cmd += [
+                "--executor", "slurm",
+                "--jobs", str(self.slurm_jobs),
+                "--default-resources", *default_res,
+            ]
+        else:
+            cmd += ["--cores", str(self.cores)]
+
         if self.unlock:
             cmd.append("--unlock")
             return cmd + self.extra_args
@@ -313,9 +410,14 @@ class SnakemakeRunner:
             cmd += ["--apptainer-args", self.apptainer_args]
         if self.configfile:
             cmd += ["--configfile", str(self.configfile)]
-        if self.resources:
-            cmd += ["--resources", *[f"{k}={v}" for k, v in self.resources.items()], "--"]
-        return cmd + self.extra_args + self.targets
+        extra_resources = {k: v for k, v in self.resources.items() if k != "mem_gb"}
+        if extra_resources:
+            cmd += ["--resources", *[f"{k}={v}" for k, v in extra_resources.items()]]
+
+        cmd += self.extra_args
+        if self.targets:
+            cmd += ["--", *self.targets]
+        return cmd
 
     def _run_subprocess(self, cmd: list[str], env: dict[str, str], fh, use_live: bool) -> int:
         fh.write(f"# {shlex.join(cmd)}\n")
@@ -353,6 +455,8 @@ class SnakemakeRunner:
         log.debug(f"Command: {escape(shlex.join(cmd))}")
 
         env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+        if self.slurm:
+            env = self._sbatch_env(env)
         self._start = time.monotonic()
         self._phase = None
         self._env_detail = ""

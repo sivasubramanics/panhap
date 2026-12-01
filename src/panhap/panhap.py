@@ -60,6 +60,21 @@ def buildref(
     cov_mode: str = typer.Option(
         "1", "--cov-mode", help="Coverage mode for mmseqs2 clustering."
     ),
+    slurm: bool = typer.Option(
+        False, "--slurm", help="Submit jobs to Slurm using --threads and --memory per job."
+    ),
+    slurm_jobs: int = typer.Option(
+        100, "--slurm-jobs", help="Maximum concurrent Slurm jobs when --slurm is enabled."
+    ),
+    slurm_time: int = typer.Option(
+        120, "--slurm-time", help="Time limit for Slurm jobs in minutes."
+    ),
+    slurm_account: str | None = typer.Option(
+        None, "--slurm-account", help="Slurm account to use for job submission."
+    ),
+    dryrun: bool = typer.Option(
+        False, "--dryrun", help="Perform a dry run of the workflow without executing commands."
+    ),
     force: bool = typer.Option(
         False, "--force", help="Overwrite existing output directory."
     ),
@@ -86,8 +101,16 @@ def buildref(
             "min seq id": min_seq_id,
             "min cov": min_cov,
             "cov mode": cov_mode,
+            "slurm": slurm,
+            "slurm jobs": slurm_jobs,
+            "slurm time": slurm_time,
+            "slurm account": slurm_account,
+            "dryrun": dryrun,
         },
     )
+
+    if slurm and not check_slurm_available(log):
+        raise typer.Exit(1)
 
     genome_map = validate_genomesfile(genomes)
     if genome_map is None:
@@ -126,6 +149,12 @@ def buildref(
         },
     )
 
+    extra_args: list[str] = []
+    if force:
+        extra_args.append("--forceall")
+    if dryrun:
+        extra_args.append("--dry-run")
+
     runner = SnakemakeRunner(
         snakefile=WORKFLOW_DIR / "Snakefile",
         workdir=basedir,
@@ -134,9 +163,13 @@ def buildref(
         resources={"mem_gb": mem_gb},
         targets=("BuildRef_complete",),
         log_file=logs_dir / f"snakemake_{stamp}.log",
-        extra_args=["--forcerun", "BuildRef_complete"] if force else [],
+        extra_args=extra_args,
         deployment_methods=["conda"],
         auto_unlock=True,
+        slurm=slurm,
+        slurm_jobs=slurm_jobs,
+        slurm_time=slurm_time,
+        slurm_account=slurm_account
     )
     raise typer.Exit(runner.run())
 
@@ -166,6 +199,21 @@ def genotype(
     ),
     mem_gb: int = typer.Option(
         16, "-m", "--memory", help="Memory allocation limit in GB."
+    ),
+    slurm: bool = typer.Option(
+        False, "--slurm", help="Submit jobs to Slurm using --threads and --memory per job."
+    ),
+    slurm_jobs: int = typer.Option(
+        100, "--slurm-jobs", help="Maximum concurrent Slurm jobs when --slurm is enabled."
+    ),
+    slurm_time: int = typer.Option(
+        120, "--slurm-time", help="Time limit for Slurm jobs in minutes."
+    ),
+    slurm_account: str | None = typer.Option(
+        None, "--slurm-account", help="Slurm account to use for job submission."
+    ),
+    dryrun: bool = typer.Option(
+        False, "--dryrun", help="Perform a dry run of the workflow without executing commands."
     ),
     force: bool = typer.Option(
         False, "--force", help="Overwrite existing output directory."
@@ -213,6 +261,12 @@ def genotype(
         }
     )
 
+    extra_args: list[str] = []
+    if force:
+        extra_args.append("--forceall")
+    if dryrun:
+        extra_args.append("--dry-run")
+
     runner = SnakemakeRunner(
         snakefile=WORKFLOW_DIR / "Snakefile",
         workdir=basedir,
@@ -221,8 +275,12 @@ def genotype(
         resources={"mem_gb": mem_gb},
         targets=("Genotype_complete",),
         log_file=logs_dir / f"snakemake_{stamp}.log",
-        extra_args=["--forcerun", "Genotype_complete"] if force else [],
+        extra_args=extra_args,
         deployment_methods=["conda"],
         auto_unlock=True,
+        slurm=slurm,
+        slurm_jobs=slurm_jobs,
+        slurm_time=slurm_time,
+        slurm_account=slurm_account,
     )
     raise typer.Exit(runner.run())

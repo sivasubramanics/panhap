@@ -1,0 +1,2 @@
+[console_scripts]
+panhap = panhap.panhap:app

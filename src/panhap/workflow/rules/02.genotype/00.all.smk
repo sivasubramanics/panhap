@@ -20,8 +20,12 @@ GENOTYPE_CFG = config.get("genotype", {})
 LABEL = config.get("label") or GENOTYPE_CFG.get("label") or "default"
 PAN_K = GENOTYPE_CFG.get("pan_k", 51)
 SKIP_K = GENOTYPE_CFG.get("skip_k", 5)
-MEM_GB = int(config.get("mem_gb", 4))
 K = config.get("buildref", {}).get("k", PAN_K)
+
+THREADS = int(config.get("threads", 4))
+MEM_GB = int(config.get("mem_gb", 4))
+MEM_MB = int(config.get("mem_mb", MEM_GB * 1024))
+XMX_GB = max(1, MEM_GB - 1) if MEM_GB > 1 else 1
 
 SAMPLES = load_samples_map(config.get("samples") or GENOTYPE_CFG.get("samples"))
 SAMPLE_IDS = list(SAMPLES.keys())
@@ -31,6 +35,10 @@ include: "02.kmercoverage.smk"
 include: "03.cohort.smk"
 include: "04.export_matrix.smk"
 
+localrules:
+    Genotype_complete,
+    Genotype_KMC_Link,
+    Genotype_KMC_FOFN
 
 rule Genotype_complete:
     input:
