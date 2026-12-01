@@ -9,7 +9,9 @@ from panhap.utils import (
     build_genotype_config,
     validate_genomesfile,
     validate_samplesfile,
-    seq_stat
+    seq_stat,
+    check_dependencies,
+    check_slurm_available
 )
 
 app = typer.Typer(context_settings={"help_option_names": ["-h", "--help"]})
@@ -59,6 +61,9 @@ def buildref(
     ),
     cov_mode: str = typer.Option(
         "1", "--cov-mode", help="Coverage mode for mmseqs2 clustering."
+    ),
+    noconda: bool = typer.Option(
+        False, "--noconda", help="Disable conda environment creation and use system environment."
     ),
     slurm: bool = typer.Option(
         False, "--slurm", help="Submit jobs to Slurm using --threads and --memory per job."
@@ -111,6 +116,10 @@ def buildref(
 
     if slurm and not check_slurm_available(log):
         raise typer.Exit(1)
+    if noconda:
+        log.info("Conda environment creation is disabled. Using system environment for dependencies.")
+        if not check_dependencies(log, check_r_packages=False):
+            raise typer.Exit(1)
 
     genome_map = validate_genomesfile(genomes)
     if genome_map is None:
@@ -164,7 +173,7 @@ def buildref(
         targets=("BuildRef_complete",),
         log_file=logs_dir / f"snakemake_{stamp}.log",
         extra_args=extra_args,
-        deployment_methods=["conda"],
+        deployment_methods=[] if noconda else ["conda"],
         auto_unlock=True,
         slurm=slurm,
         slurm_jobs=slurm_jobs,
@@ -199,6 +208,9 @@ def genotype(
     ),
     mem_gb: int = typer.Option(
         16, "-m", "--memory", help="Memory allocation limit in GB."
+    ),
+    noconda: bool = typer.Option(
+        False, "--noconda", help="Disable conda environment creation and use system environment."
     ),
     slurm: bool = typer.Option(
         False, "--slurm", help="Submit jobs to Slurm using --threads and --memory per job."
@@ -238,6 +250,13 @@ def genotype(
         },
     )
 
+    if slurm and not check_slurm_available(log):
+        raise typer.Exit(1)
+    if noconda:
+        log.info("Conda environment creation is disabled. Using system environment for dependencies.")
+        if not check_dependencies(log, check_r_packages=False):
+            raise typer.Exit(1)
+
     sample_map = validate_samplesfile(samples)
     if sample_map is None:
         raise typer.Exit(1)
@@ -276,7 +295,7 @@ def genotype(
         targets=("Genotype_complete",),
         log_file=logs_dir / f"snakemake_{stamp}.log",
         extra_args=extra_args,
-        deployment_methods=["conda"],
+        deployment_methods=[] if noconda else ["conda"],
         auto_unlock=True,
         slurm=slurm,
         slurm_jobs=slurm_jobs,
