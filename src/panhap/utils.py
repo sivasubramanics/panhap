@@ -9,14 +9,10 @@ from panhap.logger import console, log
 
 MAX_ROWS = 50  # don't flood the terminal on a badly broken file
 RESOURCE_KEYS = {"threads", "mem_gb"}
-ALLOWED_SEQ_SUFFIXES = {
-    ".fa",
-    ".fasta",
-    ".fna",
-    ".fas",
-    ".fq",
-    ".fastq",
-}
+FASTQ_SUFFIXES = {".fq", ".fastq"}
+FASTA_SUFFIXES = {".fa", ".fasta", ".fna", ".fas"}
+ALLOWED_SEQ_SUFFIXES = FASTQ_SUFFIXES | FASTA_SUFFIXES
+KMC_SUFFIXES = {".kmc_pre", ".kmc_suf"}
 
 
 def validate_genomesfile(genomes: Path) -> dict[str, Path] | None:
@@ -104,6 +100,7 @@ def validate_genomesfile(genomes: Path) -> dict[str, Path] | None:
     log.info(f"Validated [bold]{len(entries)}[/] genomes from {escape(str(genomes))}")
     return entries
 
+
 def seq_stat(genome_file: Path) -> tuple[int, int]:
     """Return the number of chromosomes and genome size from a genome FASTA file."""
     n_chroms = 0
@@ -119,26 +116,132 @@ def seq_stat(genome_file: Path) -> tuple[int, int]:
     return (n_chroms, g_size)
 
 
-def _is_valid_seq_file(path: Path) -> bool:
-    """Return True if path ends with a FASTA/FASTQ extension, optionally .gz."""
+def _strip_gz(name: str) -> str:
+    return name[:-3] if name.endswith(".gz") else name
+
+
+def _classify_input_file(path: Path) -> str | None:
+    """Classify input file into 'fastq', 'fasta', or 'kmc', or None if unsupported."""
     lower_name = path.name.lower()
-    if lower_name.endswith(".gz"):
-        lower_name = lower_name[:-3]
-    return any(lower_name.endswith(ext) for ext in ALLOWED_SEQ_SUFFIXES)
+    if lower_name.endswith((".kmc_pre", ".kmc_suf")):
+        return "kmc"
+
+    base_name = _strip_gz(lower_name)
+    if any(base_name.endswith(ext) for ext in FASTQ_SUFFIXES):
+        return "fastq"
+    if any(base_name.endswith(ext) for ext in FASTA_SUFFIXES):
+        return "fasta"
+    return None
+
+
+def _is_valid_seq_file(path: Path) -> bool:
+    """Return True if path is a supported FASTA, FASTQ, or KMC database file."""
+    return _classify_input_file(path) is not None
+
+
+def _companion_kmc_path(path: Path) -> Path:
+    """Return the paired .kmc_suf for a .kmc_pre file, or vice versa."""
+    lower_name = path.name.lower()
+    if lower_name.endswith(".kmc_pre"):
+        return path.with_name(path.name[:-8] + ".kmc_suf")
+    if lower_name.endswith(".kmc_suf"):
+        return path.with_name(path.name[:-8] + ".kmc_pre")
+    raise ValueError(f"Not a KMC file: {path}")
+
+
+def _validate_sample_groups(
+    entries: dict[str, list[tuple[int, str, Path]]],
+) -> tuple[list[tuple[int, str, str]], dict[str, list[Path]]]:
+    """Validate per-sample input type consistency and resolve companion KMC files."""
+    issues: list[tuple[int, str, str]] = []
+    resolved_entries: dict[str, list[Path]] = {}
+
+    for sid, items in entries.items():
+        kinds = {_classify_input_file(p) for _, _, p in items}
+        kinds.discard(None)
+
+        if len(kinds) > 1:
+            kind_str = ", ".join(sorted(kinds))
+            last_lineno, last_line, _ = items[-1]
+            issues.append(
+                (
+                    last_lineno,
+                    last_line,
+                    f"sample '{sid}' mixes incompatible input types ({kind_str})",
+                )
+            )
+            continue
+
+        kind = next(iter(kinds))
+        if kind != "kmc":
+            resolved_entries[sid] = [p for _, _, p in items]
+            continue
+
+        pre_items = [(ln, raw, p) for ln, raw, p in items if p.name.lower().endswith(".kmc_pre")]
+        suf_items = [(ln, raw, p) for ln, raw, p in items if p.name.lower().endswith(".kmc_suf")]
+
+        if len(pre_items) > 1:
+            for ln, raw, _ in pre_items[1:]:
+                issues.append(
+                    (ln, raw, f"sample '{sid}' has multiple .kmc_pre files (expected at most 1)")
+                )
+            continue
+        if len(suf_items) > 1:
+            for ln, raw, _ in suf_items[1:]:
+                issues.append(
+                    (ln, raw, f"sample '{sid}' has multiple .kmc_suf files (expected at most 1)")
+                )
+            continue
+
+        pre_path = pre_items[0][2] if pre_items else None
+        suf_path = suf_items[0][2] if suf_items else None
+
+        if pre_path and not suf_path:
+            ln, raw, _ = pre_items[0]
+            candidate = _companion_kmc_path(pre_path).resolve()
+            if not candidate.is_file():
+                issues.append(
+                    (
+                        ln,
+                        raw,
+                        f"sample '{sid}' missing companion .kmc_suf file: '{candidate.name}'",
+                    )
+                )
+                continue
+            suf_path = candidate
+
+        elif suf_path and not pre_path:
+            ln, raw, _ = suf_items[0]
+            candidate = _companion_kmc_path(suf_path).resolve()
+            if not candidate.is_file():
+                issues.append(
+                    (
+                        ln,
+                        raw,
+                        f"sample '{sid}' missing companion .kmc_pre file: '{candidate.name}'",
+                    )
+                )
+                continue
+            pre_path = candidate
+
+        if pre_path and suf_path:
+            if pre_path.parent != suf_path.parent or pre_path.name[:-8] != suf_path.name[:-8]:
+                ln, raw, _ = items[-1]
+                issues.append(
+                    (
+                        ln,
+                        raw,
+                        f"sample '{sid}' .kmc_pre and .kmc_suf prefixes do not match",
+                    )
+                )
+                continue
+            resolved_entries[sid] = [pre_path, suf_path]
+
+    return issues, resolved_entries
 
 
 def validate_samplesfile(samples: Path) -> dict[str, list[Path]] | None:
-    """Validate an id,path samples CSV allowing multiple files per sample.
-
-    Enforces:
-    - Header line 'id,path' (tolerates UTF-8 BOM)
-    - Non-empty sample id and path
-    - Existing regular file
-    - FASTA or FASTQ file (plain or .gz)
-    - No duplicate filenames across entries
-
-    Returns {sample_id: [abs_path, ...]} on success, or None if invalid.
-    """
+    """Validate an id,path samples CSV allowing FASTQ, FASTA, or KMC files per sample."""
     samples = Path(samples)
 
     if not samples.exists():
@@ -149,7 +252,7 @@ def validate_samplesfile(samples: Path) -> dict[str, list[Path]] | None:
         return None
 
     issues: list[tuple[int, str, str]] = []
-    entries: dict[str, list[Path]] = {}
+    raw_entries: dict[str, list[tuple[int, str, Path]]] = {}
     seen_filenames: dict[str, tuple[int, str]] = {}
 
     with samples.open() as f:
@@ -188,7 +291,11 @@ def validate_samplesfile(samples: Path) -> dict[str, list[Path]] | None:
                 continue
             if not _is_valid_seq_file(path):
                 issues.append(
-                    (lineno, line, "unsupported file type (expected FASTA/FASTQ, optionally .gz)")
+                    (
+                        lineno,
+                        line,
+                        "unsupported file type (expected FASTA/FASTQ, optionally .gz, or .kmc_pre/.kmc_suf)",
+                    )
                 )
                 continue
 
@@ -205,7 +312,14 @@ def validate_samplesfile(samples: Path) -> dict[str, list[Path]] | None:
                 continue
             seen_filenames[fname_key] = (lineno, sid)
 
-            entries.setdefault(sid, []).append(path)
+            raw_entries.setdefault(sid, []).append((lineno, line, path))
+
+    if not raw_entries:
+        log.error(f"No samples listed in [bold]{escape(str(samples))}[/]")
+        return None
+
+    group_issues, entries = _validate_sample_groups(raw_entries)
+    issues.extend(group_issues)
 
     if issues:
         table = Table(
@@ -224,10 +338,6 @@ def validate_samplesfile(samples: Path) -> dict[str, list[Path]] | None:
 
         console.print(table)
         log.error(f"Found {len(issues)} problem(s) in [bold]{escape(str(samples))}[/]")
-        return None
-
-    if not entries:
-        log.error(f"No samples listed in [bold]{escape(str(samples))}[/]")
         return None
 
     total_files = sum(len(v) for v in entries.values())

@@ -4,7 +4,7 @@ from pathlib import Path
 BUILDREF_CFG = config.get("buildref", {})
 NCHROMS = BUILDREF_CFG.get("n_chroms", 1)
 G_SIZE = BUILDREF_CFG.get("g_size", 1)
-MEM_GB = BUILDREF_CFG.get("mem_gb", 4)
+MEM_GB = int(config.get("mem_gb", 4))
 K = BUILDREF_CFG.get("k", 31)
 MIN_LEN = BUILDREF_CFG.get("min_len", 100)
 MAX_GAP = BUILDREF_CFG.get("max_gap", 50)
