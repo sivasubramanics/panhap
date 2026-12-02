@@ -143,7 +143,6 @@ rule Genotype_KMC:
         k=PAN_K,
         prefix=lambda wc: f"01.genotype/{wc.label}/01.kmc/{wc.sample}.k{PAN_K}",
         tmp_dir=lambda wc: f"01.genotype/{wc.label}/01.kmc/tmp_{wc.sample}",
-        xmx_gb = XMX_GB,
     wildcard_constraints:
         sample="|".join(SEQ_SAMPLES) if SEQ_SAMPLES else "^$",
     threads:
@@ -163,7 +162,7 @@ rule Genotype_KMC:
         kmc \
             -k{params.k} \
             -t{threads} \
-            -m{params.xmx_gb} \
+            -m{resources.mem_gb} \
             -p9 \
             -ci0 \
             -cs10000000 \

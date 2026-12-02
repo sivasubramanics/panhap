@@ -21,11 +21,10 @@ rule BuildRef_extract_single_copies:
         min_len = MIN_LEN,
         max_gap = MAX_GAP,
         strict_flag = "--strict" if STRICT else "",
-        xmx_gb = XMX_GB,
     shell:
         """
         mkdir -p $(dirname {output.anchors}) $(dirname {log})
-        java -Xmx{params.xmx_gb}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
             anchors \
             --input {input.renamed_fa:q} \
             --output {output.anchors:q} \

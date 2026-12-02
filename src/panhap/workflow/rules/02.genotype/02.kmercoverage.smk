@@ -9,7 +9,6 @@ rule Genotype_kmer_coverage:
         k=PAN_K,
         min_count=1,
         skip=SKIP_K,
-        xmx_gb=XMX_GB,
     threads:
         THREADS
     resources:
@@ -24,7 +23,7 @@ rule Genotype_kmer_coverage:
     shell:
         """
         mkdir -p $(dirname {output.cov}) $(dirname {log})
-        java -Xmx{params.xmx_gb}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
             kmer-coverage \
             --reference {input.ref:q} \
             --sample {wildcards.sample:q} \
