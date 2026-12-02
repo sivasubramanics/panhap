@@ -106,6 +106,7 @@ def buildref(
             "min seq id": min_seq_id,
             "min cov": min_cov,
             "cov mode": cov_mode,
+            "noconda": noconda,
             "slurm": slurm,
             "slurm jobs": slurm_jobs,
             "slurm time": slurm_time,
@@ -247,6 +248,15 @@ def genotype(
             "label": label,
             "threads": nthreads,
             "memory": f"{mem_gb} GB",
+            "pan_k": pan_k,
+            "skip_k": skip_k,
+            "noconda": noconda,
+            "slurm": slurm,
+            "slurm jobs": slurm_jobs,
+            "slurm time": slurm_time,
+            "slurm account": slurm_account,
+            "dryrun": dryrun,
+            "force": force,
         },
     )
 

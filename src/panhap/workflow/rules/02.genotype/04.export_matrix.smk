@@ -7,7 +7,6 @@ rule Genotype_export_matrix:
         map="01.genotype/{label}/03.cohort/genotype.map.tsv",
     params:
         outprefix=lambda wc: f"01.genotype/{wc.label}/03.cohort/genotype",
-        xmx_gb=XMX_GB,
     threads:
         THREADS
     resources:
@@ -22,7 +21,7 @@ rule Genotype_export_matrix:
     shell:
         """
         mkdir -p $(dirname {output.matrix}) $(dirname {log})
-        java -Xmx{params.xmx_gb}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
             export-matrix \
             --panmatrix {input.panmatrix:q} \
             --outprefix {params.outprefix:q} \
