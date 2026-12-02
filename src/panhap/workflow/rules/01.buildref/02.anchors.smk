@@ -24,7 +24,7 @@ rule BuildRef_extract_single_copies:
     shell:
         """
         mkdir -p $(dirname {output.anchors}) $(dirname {log})
-        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.memory}G -jar {PANG2P_JAR:q} \
             anchors \
             --input {input.renamed_fa:q} \
             --output {output.anchors:q} \

@@ -60,7 +60,7 @@ rule BuildRef_panclusters:
     shell:
         """
         mkdir -p $(dirname {output.panclusters_fa}) $(dirname {log})
-        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} pan-clusters \
+        java -Xmx{resources.memory}G -jar {PANG2P_JAR:q} pan-clusters \
             --clusters {input.cls_tsv:q} \
             --single-copy-fasta {input.merged_anchors:q} \
             --genome-map {input.genome_map:q} \
