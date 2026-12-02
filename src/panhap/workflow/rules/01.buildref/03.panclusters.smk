@@ -16,6 +16,7 @@ rule BuildRef_cluster_single_copies:
     resources:
         memory = MEM_GB,
         mem_mb = MEM_MB,
+        xmx_gb = XMX_GB,
     conda:
         "../../envs/utils.yaml",
     log:
@@ -51,6 +52,7 @@ rule BuildRef_panclusters:
     resources:
         memory = MEM_GB,
         mem_mb = MEM_MB,
+        xmx_gb = XMX_GB,
     conda:
         "../../envs/utils.yaml"
     log:
@@ -60,7 +62,7 @@ rule BuildRef_panclusters:
     shell:
         """
         mkdir -p $(dirname {output.panclusters_fa}) $(dirname {log})
-        java -Xmx{resources.memory}G -jar {PANG2P_JAR:q} pan-clusters \
+        java -Xmx{resources.xmx_gb}G -jar {PANG2P_JAR:q} pan-clusters \
             --clusters {input.cls_tsv:q} \
             --single-copy-fasta {input.merged_anchors:q} \
             --genome-map {input.genome_map:q} \

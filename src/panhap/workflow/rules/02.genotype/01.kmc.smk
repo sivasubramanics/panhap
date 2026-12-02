@@ -150,6 +150,7 @@ rule Genotype_KMC:
     resources:
         memory = MEM_GB,
         mem_mb = MEM_MB,
+        xmx_gb = XMX_GB,
     conda:
         "../../envs/utils.yaml"
     log:
@@ -162,7 +163,7 @@ rule Genotype_KMC:
         kmc \
             -k{params.k} \
             -t{threads} \
-            -m{resources.memory} \
+            -m{resources.xmx_gb} \
             -p9 \
             -ci0 \
             -cs10000000 \

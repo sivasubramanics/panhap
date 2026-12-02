@@ -10,6 +10,7 @@ rule BuildRef_extract_single_copies:
     resources:
         mem_mb = MEM_MB,
         memory = MEM_GB,
+        xmx_gb = XMX_GB,
     log:
         "logs/00.buildref/02.panclusters/anchors.{genome}.log",
     benchmark:
@@ -24,7 +25,7 @@ rule BuildRef_extract_single_copies:
     shell:
         """
         mkdir -p $(dirname {output.anchors}) $(dirname {log})
-        java -Xmx{resources.memory}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.xmx_gb}G -jar {PANG2P_JAR:q} \
             anchors \
             --input {input.renamed_fa:q} \
             --output {output.anchors:q} \
