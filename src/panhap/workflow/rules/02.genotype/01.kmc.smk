@@ -162,7 +162,7 @@ rule Genotype_KMC:
         kmc \
             -k{params.k} \
             -t{threads} \
-            -m{resources.mem_gb} \
+            -m{resources.memory} \
             -p9 \
             -ci0 \
             -cs10000000 \

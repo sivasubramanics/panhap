@@ -23,7 +23,7 @@ rule Genotype_kmer_coverage:
     shell:
         """
         mkdir -p $(dirname {output.cov}) $(dirname {log})
-        java -Xmx{resources.mem_gb}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.memory}G -jar {PANG2P_JAR:q} \
             kmer-coverage \
             --reference {input.ref:q} \
             --sample {wildcards.sample:q} \
