@@ -12,6 +12,7 @@ rule Genotype_export_matrix:
     resources:
         memory = MEM_GB,
         mem_mb = MEM_MB,
+        xmx_gb = XMX_GB,
     conda:
         "../../envs/utils.yaml"
     log:
@@ -21,7 +22,7 @@ rule Genotype_export_matrix:
     shell:
         """
         mkdir -p $(dirname {output.matrix}) $(dirname {log})
-        java -Xmx{resources.memory}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.xmx_gb}G -jar {PANG2P_JAR:q} \
             export-matrix \
             --panmatrix {input.panmatrix:q} \
             --outprefix {params.outprefix:q} \

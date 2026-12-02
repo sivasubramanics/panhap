@@ -18,6 +18,7 @@ rule Genotype_cohort:
     resources:
         memory = MEM_GB,
         mem_mb = MEM_MB,
+        xmx_gb = XMX_GB,
     conda:
         "../../envs/utils.yaml"
     log:
@@ -27,7 +28,7 @@ rule Genotype_cohort:
     shell:
         """
         mkdir -p $(dirname {output.matrix}) $(dirname {log})
-        java -Xmx{resources.memory}G -jar {PANG2P_JAR:q} \
+        java -Xmx{resources.xmx_gb}G -jar {PANG2P_JAR:q} \
             cohort \
             --rep {input.rep_tsv:q} \
             --fasta {input.rep_fasta:q} \
