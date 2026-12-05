@@ -15,9 +15,9 @@ rule Genotype_Pancluster_countkmer:
     conda:
         "../../envs/utils.yaml"
     log:
-        "logs/00.buildref/02.panclusters/panclusters_countkmer.log",
+        "logs/00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.countkmer.log",
     benchmark:
-        "benchmarks/00.buildref/02.panclusters/panclusters_countkmer.txt",
+        "benchmarks/00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.countkmer.txt",
     shell:
         """
         mkdir -p $(dirname {output.db}) $(dirname {log})
