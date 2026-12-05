@@ -2,6 +2,7 @@ rule Genotype_cohort:
     input:
         rep_tsv="00.buildref/02.panclusters/panclusters_rep.tsv",
         rep_fasta="00.buildref/02.panclusters/panclusters.fasta",
+        db="00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.bin",
         cov_files=expand(
             "01.genotype/{label}/02.kmercoverage/{sample}.kmer_coverage.tsv",
             label=LABEL,
@@ -32,9 +33,8 @@ rule Genotype_cohort:
             cohort \
             --rep {input.rep_tsv:q} \
             --fasta {input.rep_fasta:q} \
+            --db {input.db:q} \
             --outprefix {params.outprefix:q} \
-            -k {params.k} \
-            --skip {params.skip} \
             --threads {threads} \
             --force \
             --input {input.cov_files:q} \

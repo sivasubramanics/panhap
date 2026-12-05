@@ -119,7 +119,7 @@ rule Genotype_KMC_Link:
 
 rule Genotype_KMC_FOFN:
     output:
-        fofn=temp("01.genotype/{label}/01.kmc/{sample}.files.txt"),
+        fofn=temp("01.genotype/{label}/01.kmc/{sample}.fofn"),
     params:
         files=lambda wc: SEQ_SAMPLES[wc.sample],
     wildcard_constraints:
