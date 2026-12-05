@@ -38,7 +38,7 @@ include: "04.export_matrix.smk"
 localrules:
     Genotype_complete,
     Genotype_KMC_Link,
-    Genotype_KMC_FOFN
+    Genotype_Input_FOFN,
 
 rule Genotype_complete:
     input:

@@ -117,7 +117,7 @@ rule Genotype_KMC_Link:
             dst.symlink_to(src)
 
 
-rule Genotype_KMC_FOFN:
+rule Genotype_Input_FOFN:
     output:
         fofn=temp("01.genotype/{label}/01.kmc/{sample}.fofn"),
     params:
