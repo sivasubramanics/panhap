@@ -2,7 +2,7 @@ rule Genotype_Pancluster_countkmer:
     input:
         ref = "00.buildref/02.panclusters/panclusters.fasta",
     output:
-        db = "00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.bin",
+        db = f"00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.bin",
     params:
         k = PAN_K,
         skip = SKIP_K,
@@ -15,9 +15,9 @@ rule Genotype_Pancluster_countkmer:
     conda:
         "../../envs/utils.yaml"
     log:
-        "logs/00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.countkmer.log",
+        f"logs/00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.countkmer.log",
     benchmark:
-        "benchmarks/00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.countkmer.txt",
+        f"benchmarks/00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.countkmer.txt",
     shell:
         """
         mkdir -p $(dirname {output.db}) $(dirname {log})
@@ -34,7 +34,7 @@ rule Genotype_Pancluster_countkmer:
 rule Genotype_kmer_coverage:
     input:
         ref="00.buildref/02.panclusters/panclusters.fasta",
-        db="00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.bin",
+        db=f"00.buildref/02.panclusters/panclusters.k{PAN_K}.s{SKIP_K}.bin",
         fofn="01.genotype/{label}/01.kmc/{sample}.fofn",
         # kmc_pre=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_pre",
         # kmc_suf=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_suf",
@@ -65,7 +65,7 @@ rule Genotype_kmer_coverage:
             --db {input.db:q} \
             --samplename {wildcards.sample:q} \
             --output {output.cov:q} \
-            --input {input.kmc_suf:q} \
+            --input {input.fofn:q} \
             --threads {threads} \
             > {log:q} 2>&1
         """
