@@ -2,8 +2,8 @@ rule Genotype_export_matrix:
     input:
         panmatrix="01.genotype/{label}/03.cohort/cohort.pan_matrix.tsv.gz",
     output:
-        matrix="01.genotype/{label}/03.cohort/genotype.GT.tsv",
-        gapit="01.genotype/{label}/03.cohort/genotype.GT.GAPIT.RData",
+        matrix="01.genotype/{label}/03.cohort/genotype.gt.tsv",
+        gapit="01.genotype/{label}/03.cohort/genotype.gt.GAPIT.RData",
         map="01.genotype/{label}/03.cohort/genotype.map.tsv",
     params:
         outprefix=lambda wc: f"01.genotype/{wc.label}/03.cohort/genotype",
@@ -27,5 +27,7 @@ rule Genotype_export_matrix:
             --panmatrix {input.panmatrix:q} \
             --outprefix {params.outprefix:q} \
             --gapit \
+            --cv 0.3 \
+            --min-maf 0.05 \
             > {log:q} 2>&1
         """
