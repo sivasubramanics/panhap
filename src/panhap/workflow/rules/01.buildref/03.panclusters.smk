@@ -67,5 +67,6 @@ rule BuildRef_panclusters:
             --single-copy-fasta {input.merged_anchors:q} \
             --genome-map {input.genome_map:q} \
             --outprefix {params.prefix:q} \
+            --force \
             > {log:q} 2>&1
         """

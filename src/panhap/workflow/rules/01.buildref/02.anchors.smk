@@ -28,11 +28,11 @@ rule BuildRef_extract_single_copies:
         java -Xmx{resources.xmx_gb}G -jar {PANG2P_JAR:q} \
             anchors \
             --input {input.renamed_fa:q} \
-            --output {output.anchors:q} \
-            -k {params.k} \
+            --kmer {params.k} \
             --min-length {params.min_len} \
             --max-gap {params.max_gap} \
             --threads {threads} \
+            --output {output.anchors:q} \
             {params.strict_flag} \
             > {log:q} 2>&1
         """
