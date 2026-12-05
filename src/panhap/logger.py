@@ -388,6 +388,7 @@ class SnakemakeRunner:
         cmd += [
             "--printshellcmds",
             "--rerun-incomplete",
+            "--rerun-triggers mtime params input code",
             "--show-failed-logs",
         ]
         if self.deployment_methods:
