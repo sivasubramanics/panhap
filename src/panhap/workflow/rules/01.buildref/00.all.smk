@@ -12,7 +12,7 @@ MIN_SEQ_ID = BUILDREF_CFG.get("min_seq_id", 0.9)
 MIN_COV = BUILDREF_CFG.get("min_cov", 0.8)
 COV_MODE = BUILDREF_CFG.get("cov_mode", 1)
 
-PANG2P_JAR = Path(workflow.basedir) / "bins" / "pang2p-0.0.1.jar"
+PANG2P_JAR = Path(workflow.basedir) / "bins" / "kmers-0.0.1.jar"
 MYRS_BIN = Path(workflow.basedir) / "bins" / "myrs"
 
 THREADS = int(config.get("threads", 4))

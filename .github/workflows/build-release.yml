@@ -55,14 +55,14 @@ jobs:
             .ext-build/myrs
 
           git clone --depth 1 \
-            https://github.com/sivasubramanics/PanGAT.git \
-            .ext-build/PanGAT
+            https://github.com/sivasubramanics/kmers.git \
+            .ext-build/kmers
 
           echo "myrs commit:"
           git -C .ext-build/myrs rev-parse HEAD
 
-          echo "PanGAT commit:"
-          git -C .ext-build/PanGAT rev-parse HEAD
+          echo "Kmers commit:"
+          git -C .ext-build/kmers rev-parse HEAD
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -73,14 +73,14 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-          cache-dependency-path: .ext-build/PanGAT/pom.xml
+          cache-dependency-path: .ext-build/kmers/pom.xml
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Build myrs and PanGAT
+      - name: Build myrs and kmers
         shell: bash
         run: |
           set -euo pipefail
@@ -89,49 +89,49 @@ jobs:
 
           mkdir -p "$BINS_DIR"
           rm -f "$BINS_DIR/myrs"
-          rm -f "$BINS_DIR/pang2p-0.0.1.jar"
+          rm -f "$BINS_DIR/kmers-0.0.1.jar"
 
           # ----------------------------------------
           # Build myrs
           # ----------------------------------------
-  
+
           echo "Building myrs..."
-  
+
           if [[ "${{ matrix.platform_tag }}" == "linux-x86_64" ]]; then
-  
+
             echo "Installing MUSL toolchain..."
             sudo apt-get update
             sudo apt-get install -y musl-tools
-  
+
             rustup target add x86_64-unknown-linux-musl
-  
+
             CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc \
             cargo build \
               --release \
               --target x86_64-unknown-linux-musl \
               --manifest-path .ext-build/myrs/Cargo.toml
-  
+
             cp .ext-build/myrs/target/x86_64-unknown-linux-musl/release/myrs \
                "$BINS_DIR/myrs"
-  
+
           else
-  
+
             # Native macOS ARM64 build
             cargo build \
               --release \
               --manifest-path .ext-build/myrs/Cargo.toml
-  
+
             cp .ext-build/myrs/target/release/myrs \
                "$BINS_DIR/myrs"
-  
+
           fi
-  
+
           chmod +x "$BINS_DIR/myrs"
-  
+
           echo "Verifying myrs binary..."
-  
+
           file "$BINS_DIR/myrs"
-  
+
           if [[ "${{ matrix.platform_tag }}" == "linux-x86_64" ]]; then
             if readelf -l "$BINS_DIR/myrs" | grep -q INTERP; then
               echo "ERROR: myrs is dynamically linked!"
@@ -139,18 +139,18 @@ jobs:
             fi
             echo "Verified: Linux binary has no dynamic interpreter."
           fi
-  
+
           "$BINS_DIR/myrs" --help
 
 
           # ----------------------------------------
-          # Build PanGAT / pang2p
+          # Build Kmers JAR
           # ----------------------------------------
 
-          echo "Building PanGAT..."
+          echo "Building Kmers..."
 
           mvn -B -ntp -DskipTests \
-            -f .ext-build/PanGAT/pom.xml \
+            -f .ext-build/kmers/pom.xml \
             clean package
 
           # Select the largest non-original JAR.
@@ -162,7 +162,7 @@ jobs:
           from pathlib import Path
 
           jars = [
-              p for p in Path(".ext-build/PanGAT/target").glob("*.jar")
+              p for p in Path(".ext-build/kmers/target").glob("*.jar")
               if not p.name.startswith("original-")
           ]
 
@@ -180,22 +180,22 @@ jobs:
           echo "Selected JAR: $JAR_PATH"
 
           cp "$JAR_PATH" \
-             "$BINS_DIR/pang2p-0.0.1.jar"
+             "$BINS_DIR/kmers-0.0.1.jar"
 
           # ----------------------------------------
           # Verify binaries
           # ----------------------------------------
 
           test -x "$BINS_DIR/myrs"
-          test -s "$BINS_DIR/pang2p-0.0.1.jar"
+          test -s "$BINS_DIR/kmers-0.0.1.jar"
 
           "$BINS_DIR/myrs" --help
 
           file "$BINS_DIR/myrs"
 
-          file "$BINS_DIR/pang2p-0.0.1.jar"
+          file "$BINS_DIR/kmers-0.0.1.jar"
 
-          java -jar "$BINS_DIR/pang2p-0.0.1.jar" --help
+          java -jar "$BINS_DIR/kmers-0.0.1.jar" --help
 
           # ----------------------------------------
           # Stage standalone binaries
@@ -206,8 +206,8 @@ jobs:
           cp "$BINS_DIR/myrs" \
              "dist/myrs-${{ matrix.platform_tag }}"
 
-          cp "$BINS_DIR/pang2p-0.0.1.jar" \
-             dist/pang2p-0.0.1.jar
+          cp "$BINS_DIR/kmers-0.0.1.jar" \
+             dist/kmers-0.0.1.jar
 
       - name: Clean temporary build directory
         if: always()
@@ -233,39 +233,39 @@ jobs:
           python - <<'PY'
           import glob
           import zipfile
-          
+
           wheels = glob.glob("dist/*.whl")
           assert len(wheels) == 1
-          
+
           wheel = wheels[0]
           assert "py3-none-" in wheel, f"Unexpected Python/ABI tag: {wheel}"
-          
+
           if "linux_x86_64" in wheel:
               print("Platform: Linux x86_64")
-          
+
           elif "macosx_" in wheel and ("arm64" in wheel or "universal2" in wheel):
               print("Platform: macOS ARM64")
-          
+
           else:
               raise AssertionError(f"Unexpected wheel platform: {wheel}")
-          
+
           with zipfile.ZipFile(wheel) as zf:
               names = zf.namelist()
-          
+
               assert any(n.endswith("/workflow/bins/myrs") for n in names)
               assert any(
-                  n.endswith("/workflow/bins/pang2p-0.0.1.jar")
+                  n.endswith("/workflow/bins/kmers-0.0.1.jar")
                   for n in names
               )
-          
+
               wheel_metadata = next(
                   n for n in names if n.endswith(".dist-info/WHEEL")
               )
-          
+
               metadata = zf.read(wheel_metadata).decode()
-          
+
               assert "Root-Is-Purelib: false" in metadata
-          
+
           print(f"Verified: {wheel}")
           PY
 
@@ -282,7 +282,7 @@ jobs:
           path: |
             dist/*.whl
             dist/myrs-${{ matrix.platform_tag }}-*
-            dist/pang2p-0.0.1.jar
+            dist/kmers-0.0.1.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -352,7 +352,7 @@ jobs:
           test -n "$(find release-assets -name '*.whl' -print -quit)"
           test -n "$(find release-assets -name '*.tar.gz' -print -quit)"
 
-          test -f release-assets/pang2p-0.0.1.jar
+          test -f release-assets/kmers-0.0.1.jar
 
           test -n "$(find release-assets -name 'myrs-linux-x86_64-*' -print -quit)"
           test -n "$(find release-assets -name 'myrs-macos-arm64-*' -print -quit)"
@@ -366,4 +366,4 @@ jobs:
             release-assets/*.whl
             release-assets/*.tar.gz
             release-assets/myrs-*
-            release-assets/pang2p-0.0.1.jar
+            release-assets/kmers-0.0.1.jar
