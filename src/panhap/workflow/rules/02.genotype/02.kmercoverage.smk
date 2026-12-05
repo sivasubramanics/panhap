@@ -39,7 +39,7 @@ rule Genotype_kmer_coverage:
         # kmc_pre=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_pre",
         # kmc_suf=f"01.genotype/{{label}}/01.kmc/{{sample}}.k{PAN_K}.kmc_suf",
     output:
-        cov="01.genotype/{label}/02.kmercoverage/{sample}.kmer_coverage.tsv",
+        cov="01.genotype/{label}/02.kmercoverage/{sample}.tsv",
     params:
         k=PAN_K,
         min_count=1,
@@ -53,9 +53,9 @@ rule Genotype_kmer_coverage:
     conda:
         "../../envs/utils.yaml"
     log:
-        "logs/01.genotype/{label}/02.kmercoverage/kmer_coverage.{sample}.log",
+        "logs/01.genotype/{label}/02.kmercoverage/{sample}.log",
     benchmark:
-        "benchmarks/01.genotype/{label}/02.kmercoverage/kmer_coverage.{sample}.txt",
+        "benchmarks/01.genotype/{label}/02.kmercoverage/{sample}.txt",
     shell:
         """
         mkdir -p $(dirname {output.cov}) $(dirname {log})
