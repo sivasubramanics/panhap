@@ -44,11 +44,11 @@ rule Genotype_complete:
     input:
         "00.buildref/.done",
         expand(
-            "01.genotype/{label}/03.cohort/genotype.GT.tsv",
+            "01.genotype/{label}/03.cohort/genotype.gt.tsv",
             label=LABEL,
         ),
         expand(
-            "01.genotype/{label}/03.cohort/genotype.GT.GAPIT.RData",
+            "01.genotype/{label}/03.cohort/genotype.gt.GAPIT.RData",
             label=LABEL,
         ),
         expand(
