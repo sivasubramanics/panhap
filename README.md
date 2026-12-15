@@ -13,7 +13,6 @@ PanHAP constructs a nonredundant haplotype block catalog from pangenome assembli
 - [Installation](#installation)
 - [Input files](#input-files)
 - [Usage](#usage)
-- [Configuration](#configuration)
 - [Output](#output)
 - [Limitations](#limitations)
 - [AI Assistance](#ai-assistance)
@@ -70,7 +69,7 @@ sampleB,/data/reads/sampleB_dir/
 
 Notes:
 
-- *IMPORTANT* The genomes should have same number of sequences (chromsomes)
+- **IMPORTANT** - The genomes should have same number and order of sequences (chromsomes)
 - Relative paths are resolved against the folder containing the CSV, not the working directory.
 - IDs must be unique. Use only letters, digits, `_` and `-` in genome IDs, because they become Snakemake wildcards.
 - The CSVs are validated before anything runs, and copies with absolute paths are written to `<outdir>/inputs/`.
@@ -139,6 +138,9 @@ panhap_out/
 ├── logs/ # Logs of each rule
 └── samples.csv # Copy of input samples CSV with absolute paths
 ```
+
+The final output of the workflow is a set of genotype tables in `<outdir>/01.genotype/<label>/03.cohort/`
+
 
 ## Limitations
 
