@@ -456,6 +456,7 @@ class SnakemakeRunner:
         log.debug(f"Command: {escape(shlex.join(cmd))}")
 
         env = {**os.environ, "PYTHONUNBUFFERED": "1"}
+        env.pop("SNAKEMAKE_PROFILE", None)
         if self.slurm:
             env = self._sbatch_env(env)
         self._start = time.monotonic()
